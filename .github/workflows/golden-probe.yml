@@ -1,4 +1,4 @@
-name: Golden probe (measure the 196 render tests, do not green them)
+name: Golden probe (measure the render tests in 4 batches, do not green them)
 
 on:
   workflow_dispatch:
@@ -16,7 +16,14 @@ env:
   FLUTTER_VERSION: '3.50.3'
 
 jobs:
-  golden-probe:
+  probe:
+    # **٤ دفعات** بدل رن واحد بيضرب السقف: ٢١٢ ملف × ~١٢ ثانية = ٤٢ دقيقة،
+    # والسقف الكلي كان ٢٨ ⇒ الرن كان بيرجع «وصلنا السقف» بدل نتيجة. كل دفعة
+    # ~٥٣ ملف بسقف ٣٠ دقيقة، وبعدهم جوب تجميع بيعمل جدول واحد.
+    strategy:
+      fail-fast: false
+      matrix:
+        batch: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -40,62 +47,108 @@ jobs:
         timeout-minutes: 20
         working-directory: src
         run: flutter pub get
-      # **قياس مش تخضير:** كل ملف لوحده، ١٢٠ ثانية سقف للملف، سقف كلي ٢٨ دقيقة
-      # والجوب ٤٥. ممنوع --update-goldens وممنوع حذف أي تست.
-      - name: Probe each render test file (120s each, 28 min total cap)
+      - name: Probe batch ${{ matrix.batch }} of 4
         timeout-minutes: 30
         working-directory: src
         run: |
           set -uo pipefail
           # **`-e` جاي من قالب bash بتاع الرَنَر** (`bash -eo pipefail`)، فـ`rc=$?`
           # عمره ما بيوصل: أول ملف بيفشل بيقتل الستيب قبل ما يتكتب FAIL.
-          # الرن ٥٠٤٨٩٤٩٣٥٢٣ مات بعد PASS #2 بلا سطر فشل — ده السبب.
           set +e
+          B=${{ matrix.batch }}
           START=$(date +%s)
-          CAP=1680
-          : > ../golden-probe.txt
-          pass=0; fail=0; timed=0; skipped=0
+          CAP=1620
+          OUT="../golden-probe-batch$B.txt"
+          : > "$OUT"
+          # القايمة بعد شيل الكومنتات والفاضي، وبعدين كل سطر رابع لدفعة.
+          grep -v '^#' test/golden-disabled.txt | grep -v '^[[:space:]]*$' \
+            | awk -v b="$B" 'NR % 4 == b % 4' > "../batch$B.list"
+          echo "BATCH $B files=$(wc -l < ../batch$B.list)" | tee -a "$OUT"
+          pass=0; fail=0; timed=0; skipped=0; ran=0
           while IFS= read -r line; do
             if [ -z "$line" ]; then continue; fi
-            case "$line" in \#*) continue;; esac
-            # السطر في golden-disabled.txt فيه « :: سبب» بعد المسار
             f="${line%% :: *}"
             NOW=$(date +%s)
             if [ $((NOW - START)) -ge $CAP ]; then
-              echo "CAP_REACHED after $((NOW-START))s :: remaining files not run" | tee -a ../golden-probe.txt
+              echo "CAP_REACHED after $((NOW-START))s :: وصلنا السقف بعد $ran ملف من $(wc -l < ../batch$B.list) — الباقي مش مقيس" | tee -a "$OUT"
               break
             fi
             if [ ! -f "$f" ]; then
-              echo "MISSING  $f" | tee -a ../golden-probe.txt
+              echo "MISSING  $f" | tee -a "$OUT"
               skipped=$((skipped+1)); continue
             fi
             rc=0
-            timeout 120 flutter test "$f" --reporter expanded --concurrency=1 > ../one.log 2>&1 || rc=$?
+            timeout 120 flutter test "$f" --reporter expanded --concurrency=1 > "../one$B.log" 2>&1 || rc=$?
+            ran=$((ran+1))
             if [ $rc -eq 0 ]; then
-              echo "PASS     $f" | tee -a ../golden-probe.txt; pass=$((pass+1))
+              echo "PASS     $f" | tee -a "$OUT"; pass=$((pass+1))
             elif [ $rc -eq 124 ]; then
-              echo "TIMEOUT  $f" | tee -a ../golden-probe.txt; timed=$((timed+1))
-              tail -5 ../one.log | sed 's/^/         /' >> ../golden-probe.txt || true
+              echo "TIMEOUT  $f" | tee -a "$OUT"; timed=$((timed+1))
+              tail -5 "../one$B.log" | sed 's/^/         /' >> "$OUT" || true
             else
-              echo "FAIL     $f" | tee -a ../golden-probe.txt; fail=$((fail+1))
-              grep -m3 -E "Exception|Error|failed|Golden|pixels" ../one.log | sed 's/^/         /' >> ../golden-probe.txt || true
+              echo "FAIL     $f" | tee -a "$OUT"; fail=$((fail+1))
+              grep -m3 -E "Exception|Error|failed|Golden|pixels" "../one$B.log" | sed 's/^/         /' >> "$OUT" || true
             fi
-          done < test/golden-disabled.txt
-          {
-            echo "golden-probe: pass=$pass fail=$fail timeout=$timed missing=$skipped total=$((pass+fail+timed+skipped)) ran=$((pass+fail+timed)) elapsed=$(( $(date +%s) - START ))s"
-          } | tee -a ../golden-probe.txt
-          # **صفر تشغيل مش نجاح.** جوب بيقول «٠ فشل» لازم يقول «من كام»، ولو من
-          # صفر يبقى فشل. الرن الأول طلع pass=0 fail=0 timeout=0 ونجح بالغلط.
-          if [ $((pass+fail+timed)) -eq 0 ]; then
-            echo "::error::الـprobe ماشغّلش ولا ملف — ده فشل مش نجاح"
+          done < "../batch$B.list"
+          echo "BATCH$B pass=$pass fail=$fail timeout=$timed missing=$skipped ran=$ran elapsed=$(( $(date +%s) - START ))s" | tee -a "$OUT"
+          # **صفر تشغيل مش نجاح.**
+          if [ "$ran" -eq 0 ]; then
+            echo "::error::الدفعة $B ماشغّلتش ولا ملف — ده فشل مش نجاح"
             exit 1
           fi
-      - name: Upload the probe report
-        timeout-minutes: 5
+      - uses: actions/upload-artifact@v4
         if: always()
-        uses: actions/upload-artifact@v4
         with:
-          name: golden-probe
-          path: golden-probe.txt
+          name: golden-probe-batch${{ matrix.batch }}
+          path: golden-probe-batch${{ matrix.batch }}.txt
           if-no-files-found: warn
           retention-days: 14
+
+  aggregate:
+    needs: probe
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: golden-probe-batch*
+          merge-multiple: true
+      - name: جمع الجدول
+        timeout-minutes: 5
+        run: |
+          set -uo pipefail
+          set +e
+          echo "=== جدول الدفعات ==="
+          cat golden-probe-batch*.txt > all.txt 2>/dev/null || true
+          ls -la golden-probe-batch*.txt 2>/dev/null || echo "::error::مفيش أي artifact — الدفعات مارجعتش"
+          for b in 1 2 3 4; do
+            if [ -f "golden-probe-batch$b.txt" ]; then
+              grep -E "^BATCH$b " "golden-probe-batch$b.txt" || echo "BATCH$b لا يوجد سطر مجموع"
+            else
+              echo "::error::دفعة $b مالهاش artifact"
+            fi
+          done
+          echo "=== الأسماء ==="
+          grep -E '^(PASS|FAIL|TIMEOUT|MISSING|CAP_REACHED)' all.txt | sort || true
+          echo "=== المجموع ==="
+          cat > /tmp/sum.py <<'PY'
+          import re, glob
+          tot = {'PASS':0,'FAIL':0,'TIMEOUT':0,'MISSING':0,'ran':0}
+          caps = []
+          for f in glob.glob('golden-probe-batch*.txt'):
+              for line in open(f, encoding='utf-8', errors='ignore'):
+                  m = re.match(r'^BATCH(\d) pass=(\d+) fail=(\d+) timeout=(\d+) missing=(\d+) ran=(\d+)', line)
+                  if m:
+                      tot['PASS'] += int(m.group(2)); tot['FAIL'] += int(m.group(3))
+                      tot['TIMEOUT'] += int(m.group(4)); tot['MISSING'] += int(m.group(5))
+                      tot['ran'] += int(m.group(6))
+                  if line.startswith('CAP_REACHED'):
+                      caps.append(line.strip())
+          print('TOTAL pass=%d fail=%d timeout=%d missing=%d ran=%d'
+                % (tot['PASS'], tot['FAIL'], tot['TIMEOUT'], tot['MISSING'], tot['ran']))
+          print('CAP_REACHED lines: %d' % len(caps))
+          for c in caps:
+              print('  ' + c)
+          PY
+          python3 /tmp/sum.py

@@ -93,7 +93,7 @@ jobs:
           # السبب في اللوج — مش بنعدّيها.
           ( for attempt in 1 2; do
               echo "=== flutter test attempt $attempt ===" >> ../notif.log
-              if timeout 900 flutter test integration_test/notif_proof_test.dart -d emulator-5554 --reporter expanded >> ../notif.log 2>&1; then
+              if timeout 900 flutter test integration_test/notif_proof_test.dart -d emulator-5554 --target-platform android-x64 --reporter expanded >> ../notif.log 2>&1; then
                 echo "ATTEMPT_OK $attempt" >> ../notif.log
                 break
               fi
