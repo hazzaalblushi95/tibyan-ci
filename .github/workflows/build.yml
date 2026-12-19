@@ -483,6 +483,17 @@ jobs:
 
       # بوابة التيستات: القايمة المحددة بس هي اللي بتوقف البناء.
       # بوابة مفاتيح المصادر — قبل أي بناء APK.
+      # **قفل نص المصحف:** البصمات مأخوذة من الملف المشحون يوم ١٩ ديسمبر ٢٠٢٦
+      # — بتمنع أي تغيير من هنا ورايح، **ومش بتثبت صحة الأصل**. والفحص نفسه
+      # بيتجرّب على غلط مزروع قبل ما يتحسب (زرع تغيير في آية ولازم يتمسك).
+      - name: Guard — نص المصحف المشحون ما اتغيّرش (6236 آية + 112 بسملة)
+        timeout-minutes: 5
+        working-directory: src
+        run: |
+          set -euo pipefail
+          python3 tool/verify_quran_frozen.py --self-test
+          python3 tool/verify_quran_frozen.py
+
       - name: Verify every story source key resolves
         timeout-minutes: 15
         working-directory: src
