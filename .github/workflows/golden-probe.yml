@@ -52,7 +52,7 @@ jobs:
           : > ../golden-probe.txt
           pass=0; fail=0; timed=0; skipped=0
           while IFS= read -r line; do
-            [ -z "$line" ] && continue
+            if [ -z "$line" ]; then continue; fi
             case "$line" in \#*) continue;; esac
             # السطر في golden-disabled.txt فيه « :: سبب» بعد المسار
             f="${line%% :: *}"
@@ -71,10 +71,10 @@ jobs:
               echo "PASS     $f" | tee -a ../golden-probe.txt; pass=$((pass+1))
             elif [ $rc -eq 124 ]; then
               echo "TIMEOUT  $f" | tee -a ../golden-probe.txt; timed=$((timed+1))
-              tail -5 ../one.log | sed 's/^/         /' >> ../golden-probe.txt
+              tail -5 ../one.log | sed 's/^/         /' >> ../golden-probe.txt || true
             else
               echo "FAIL     $f" | tee -a ../golden-probe.txt; fail=$((fail+1))
-              grep -m3 -E "Exception|Error|failed|Golden|pixels" ../one.log | sed 's/^/         /' >> ../golden-probe.txt
+              grep -m3 -E "Exception|Error|failed|Golden|pixels" ../one.log | sed 's/^/         /' >> ../golden-probe.txt || true
             fi
           done < test/golden-disabled.txt
           {

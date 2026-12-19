@@ -86,7 +86,14 @@ jobs:
               sleep 3
             done ) &
           ( timeout 900 flutter test integration_test/notif_proof_test.dart -d emulator-5554 --reporter expanded > ../notif.log 2>&1 & ) || true
-          sleep 150
+          # **بنستنى الإشعار يتنشر فعلًا** مش ١٥٠ ثانية وخلاص: التست بيبني
+          # التطبيق ويثبّته الأول (٣–٦ دقايق)، والرن اللي فات صوّر الشريط
+          # فاضي والخطوة فشلت. بنسأل اللوج كل ٥ ثواني لحد ١٢ دقيقة.
+          for i in $(seq 1 144); do
+            if grep -q "NOTIF prayer" ../notif.log 2>/dev/null; then echo "NOTIF_SEEN after $((i*5))s"; break; fi
+            sleep 5
+          done
+          sleep 5
           adb shell cmd statusbar expand-notifications || true
           sleep 4
           adb exec-out screencap -p > ../notif_shade.png || true
