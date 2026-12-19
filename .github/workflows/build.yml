@@ -2003,6 +2003,20 @@ jobs:
           tapxy 80 487
           sleep 10
           shot shot-30-page604.png
+          # --- صفحة ٤٢: **من غير قص** (الصفحة كاملة وشريط الحالة ظاهر) عشان
+          # يبان هل «الجُزْءُ ٣» و«الحِزْبُ ٥» موجودين على أطراف الشريط ولا
+          # متغطّين بشريط الحالة. نفس مسار الانتقال بتاع ٦٠٤.
+          tapxy 270 120
+          sleep 8
+          tapxy 340 487
+          sleep 1
+          adb shell input keyevent 123 || true
+          for k in 1 2 3 4 5 6; do adb shell input keyevent 67 || true; done
+          adb shell input text "42" || true
+          sleep 1
+          tapxy 80 487
+          sleep 10
+          shot shot-32-page42.png
           # --- المزيد + عن التطبيق
           adb shell am force-stop "$PKG" || true
           sleep 2
