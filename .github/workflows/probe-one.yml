@@ -75,6 +75,7 @@ jobs:
           name: probe-one
           path: |
             probe-one.txt
+            src/build/proof/*.png
             src/packages/nebras_ayah_share/test/exports/*.png
           if-no-files-found: warn
           retention-days: 14
