@@ -51,9 +51,11 @@ jobs:
           CAP=1680
           : > ../golden-probe.txt
           pass=0; fail=0; timed=0; skipped=0
-          while IFS= read -r f; do
-            [ -z "$f" ] && continue
-            case "$f" in \#*) continue;; esac
+          while IFS= read -r line; do
+            [ -z "$line" ] && continue
+            case "$line" in \#*) continue;; esac
+            # السطر في golden-disabled.txt فيه « :: سبب» بعد المسار
+            f="${line%% :: *}"
             NOW=$(date +%s)
             if [ $((NOW - START)) -ge $CAP ]; then
               echo "CAP_REACHED after $((NOW-START))s :: remaining files not run" | tee -a ../golden-probe.txt
