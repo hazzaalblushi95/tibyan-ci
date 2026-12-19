@@ -85,15 +85,32 @@ jobs:
               fi
               sleep 3
             done ) &
-          # **الجوب ده وقع مرتين على Gradle مش على التطبيق:** الرن 50489499864
-          # فشل بـ`Could not resolve io.flutter:x86_64_debug` من
-          # repo.maven.apache.org — مستودع محرّك Flutter ما اتقراش للـx86_64،
-          # والبناء وقع في ٧ ثواني. محاولة تانية بعد ما الـGradle cache اتملى
-          # بتحل الحالة دي في الغالب؛ ولو فشلت الاتنين، الخطوة بتفشل ومكتوب
-          # السبب في اللوج — مش بنعدّيها.
-          ( for attempt in 1 2; do
+          # **الرن 50492269605 وقع بغلطة مني أنا:** `flutter test` **مالهاش**
+          # خيار `--target-platform` — الخيار ده بتاع `flutter build`. اللوج
+          # بالحرف: `Could not find an option named "--target-platform"`.
+          # الصح: نبني الـdebug APK للـx86_64 بـ`flutter build` (هناك الخيار
+          # موجود)، وبعدين نمرّره للتست بـ`--use-application-binary`.
+          ( set +e
+            for attempt in 1 2; do
+              echo "=== build apk attempt $attempt ===" >> ../notif.log
+              if timeout 900 flutter build apk --debug --target-platform android-x64 >> ../notif.log 2>&1; then
+                echo "BUILD_OK $attempt" >> ../notif.log
+                break
+              fi
+              echo "BUILD_FAILED $attempt" >> ../notif.log
+              sleep 20
+            done
+            APK=build/app/outputs/flutter-apk/app-debug.apk
+            if [ -f "$APK" ]; then
+              echo "APK_FOUND $APK bytes=$(stat -c%s "$APK")" >> ../notif.log
+            else
+              echo "APK_MISSING" >> ../notif.log
+              exit 0
+            fi
+            for attempt in 1 2; do
               echo "=== flutter test attempt $attempt ===" >> ../notif.log
-              if timeout 900 flutter test integration_test/notif_proof_test.dart -d emulator-5554 --target-platform android-x64 --reporter expanded >> ../notif.log 2>&1; then
+              if timeout 900 flutter test integration_test/notif_proof_test.dart -d emulator-5554 \
+                   --use-application-binary="$APK" --reporter expanded >> ../notif.log 2>&1; then
                 echo "ATTEMPT_OK $attempt" >> ../notif.log
                 break
               fi
@@ -105,6 +122,10 @@ jobs:
           # فاضي والخطوة فشلت. بنسأل اللوج كل ٥ ثواني لحد ١٢ دقيقة.
           for i in $(seq 1 144); do
             if grep -q "NOTIF prayer" ../notif.log 2>/dev/null; then echo "NOTIF_SEEN after $((i*5))s"; break; fi
+            # **ما نستناش ١٢ دقيقة على بناء فشل:** لو المحاولتين وقعوا، الحلقة تقف.
+            if grep -q "ATTEMPT_FAILED 2\|APK_MISSING" ../notif.log 2>/dev/null; then
+              echo "BUILD_DEAD_EARLY after $((i*5))s — مفيش داعي نستنى"; break
+            fi
             sleep 5
           done
           sleep 5
