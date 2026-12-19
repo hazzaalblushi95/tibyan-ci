@@ -47,6 +47,10 @@ jobs:
         working-directory: src
         run: |
           set -uo pipefail
+          # **`-e` جاي من قالب bash بتاع الرَنَر** (`bash -eo pipefail`)، فـ`rc=$?`
+          # عمره ما بيوصل: أول ملف بيفشل بيقتل الستيب قبل ما يتكتب FAIL.
+          # الرن ٥٠٤٨٩٤٩٣٥٢٣ مات بعد PASS #2 بلا سطر فشل — ده السبب.
+          set +e
           START=$(date +%s)
           CAP=1680
           : > ../golden-probe.txt
@@ -65,8 +69,8 @@ jobs:
               echo "MISSING  $f" | tee -a ../golden-probe.txt
               skipped=$((skipped+1)); continue
             fi
-            timeout 120 flutter test "$f" --reporter expanded --concurrency=1 > ../one.log 2>&1
-            rc=$?
+            rc=0
+            timeout 120 flutter test "$f" --reporter expanded --concurrency=1 > ../one.log 2>&1 || rc=$?
             if [ $rc -eq 0 ]; then
               echo "PASS     $f" | tee -a ../golden-probe.txt; pass=$((pass+1))
             elif [ $rc -eq 124 ]; then
