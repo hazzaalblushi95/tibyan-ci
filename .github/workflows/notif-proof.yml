@@ -1,0 +1,128 @@
+name: Prayer notification proof (emulator screenshot)
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: 'Commit SHA or branch in the private repo'
+        required: true
+        default: 'main'
+
+permissions:
+  contents: read
+
+env:
+  PRIVATE_REPO: aiproaz2026-jpg/tibyan-app
+  FLUTTER_VERSION: '3.50.3'
+
+jobs:
+  notif-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SOURCE_REF: ${{ inputs.source_ref }}
+      GH_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: setup-assets (source tree only)
+        uses: ./.github/actions/setup-assets
+        with:
+          source_ref: ${{ env.SOURCE_REF }}
+          token: ${{ env.GH_TOKEN }}
+          dest: src
+          include_signing: "false"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', '**/settings.gradle*') }}
+          restore-keys: gradle-${{ runner.os }}-
+      - name: pub get
+        timeout-minutes: 15
+        working-directory: src
+        run: flutter pub get
+      - name: Boot the emulator
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          BT=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)
+          export PATH="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin:$ANDROID_SDK_ROOT/platform-tools:$ANDROID_SDK_ROOT/emulator:$BT:$PATH"
+          yes 2>/dev/null | sdkmanager --licenses > /dev/null 2>&1 || true
+          timeout 900 bash -c 'printf "y\n%.0s" $(seq 1 200) | sdkmanager --install "platform-tools" "emulator" "system-images;android-34;google_apis;x86_64" > sdk.log 2>&1' || { echo "::error::sdkmanager failed"; tail -40 sdk.log; exit 1; }
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          timeout 180 bash -c 'echo no | avdmanager create avd -n ci34 -k "system-images;android-34;google_apis;x86_64" --device "pixel_6" --force' > avd.log 2>&1 || { echo "::error::avdmanager failed"; tail -30 avd.log; exit 1; }
+          sudo chmod 666 /dev/kvm || echo "::warning::could not open /dev/kvm"
+          nohup emulator -avd ci34 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 4096 -cores 2 -partition-size 8192 > emulator.log 2>&1 &
+          timeout 300 adb wait-for-device || { echo "::error::no device"; tail -60 emulator.log; exit 1; }
+          timeout 600 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; do sleep 5; done' || { echo "::error::boot never finished"; tail -60 emulator.log; exit 1; }
+          adb devices -l
+      # **لقطة واحدة مقبولة لازم تبيّن الإشعار وأزراره.** بنصوّر تلات حالات:
+      # الشريط مفتوح · بعد دوسة على المجموعة · بعد سحب المجموعة لتحت.
+      - name: Post the prayer notification and screenshot the shade (1080x2400)
+        timeout-minutes: 25
+        working-directory: src
+        run: |
+          set -uo pipefail
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
+          adb shell wm size 1080x2400 || true
+          adb shell wm density 480 || true
+          sleep 5
+          WMSIZE=$(adb shell wm size | tr -d '\r')
+          echo "WM_SIZE=$WMSIZE"
+          ( for i in $(seq 1 300); do
+              if adb shell pm list packages 2>/dev/null | grep -q com.tibyan.app; then
+                adb shell pm grant com.tibyan.app android.permission.POST_NOTIFICATIONS 2>&1 || true
+                break
+              fi
+              sleep 3
+            done ) &
+          ( timeout 900 flutter test integration_test/notif_proof_test.dart -d emulator-5554 --reporter expanded > ../notif.log 2>&1 & ) || true
+          sleep 150
+          adb shell cmd statusbar expand-notifications || true
+          sleep 4
+          adb exec-out screencap -p > ../notif_shade.png || true
+          # (٢) دوسة على صف الإشعار تفتح المجموعة على أندرويد ١٢+
+          adb shell input tap 540 520 || true
+          sleep 3
+          adb exec-out screencap -p > ../notif_shade_expanded.png || true
+          # (٣) لو لسه مقفولة: سحب لتحت على المجموعة
+          adb shell input swipe 540 480 540 1100 400 || true
+          sleep 3
+          adb exec-out screencap -p > ../notif_shade_swiped.png || true
+          grep -E "NOTIF " ../notif.log | head -10 | tee ../notif-lines.txt || true
+          adb shell dumpsys notification --noredact > ../notif-dump.txt 2>&1 || true
+          grep -iE "tibyan|تبيان" ../notif-dump.txt | head -20 || true
+          adb shell wm size reset || true
+          adb shell wm density reset || true
+          for f in ../notif_shade.png ../notif_shade_expanded.png ../notif_shade_swiped.png; do
+            if [ -s "$f" ] && [ "$(head -c 8 "$f" | od -An -tx1 | tr -d ' \n')" = "89504e470d0a1a0a" ]; then
+              echo "PNG_OK $f bytes=$(stat -c%s "$f")"
+            else
+              echo "::warning::مش صورة صالحة: $f"
+            fi
+          done
+          grep -q "NOTIF prayer" ../notif.log || { echo "::error::مفيش سطر NOTIF prayer — الإشعار ما اتنشرش"; exit 1; }
+      - name: Upload the proof
+        timeout-minutes: 5
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: notif-proof
+          path: |
+            notif_shade.png
+            notif_shade_expanded.png
+            notif_shade_swiped.png
+            notif-lines.txt
+            notif.log
+            notif-dump.txt
+          if-no-files-found: warn
+          retention-days: 14
