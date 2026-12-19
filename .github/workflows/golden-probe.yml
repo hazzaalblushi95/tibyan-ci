@@ -1,0 +1,89 @@
+name: Golden probe (measure the 196 render tests, do not green them)
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: 'Commit SHA or branch in the private repo to probe (pin the exact commit)'
+        required: true
+        default: 'main'
+
+permissions:
+  contents: read
+
+env:
+  PRIVATE_REPO: aiproaz2026-jpg/tibyan-app
+  FLUTTER_VERSION: '3.50.3'
+
+jobs:
+  golden-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SOURCE_REF: ${{ inputs.source_ref }}
+      GH_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: setup-assets (source tree only, no signing)
+        uses: ./.github/actions/setup-assets
+        with:
+          source_ref: ${{ env.SOURCE_REF }}
+          token: ${{ env.GH_TOKEN }}
+          dest: src
+          include_signing: "false"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Resolve dependencies
+        timeout-minutes: 20
+        working-directory: src
+        run: flutter pub get
+      # **قياس مش تخضير:** كل ملف لوحده، ١٢٠ ثانية سقف للملف، سقف كلي ٢٨ دقيقة
+      # والجوب ٤٥. ممنوع --update-goldens وممنوع حذف أي تست.
+      - name: Probe each render test file (120s each, 28 min total cap)
+        timeout-minutes: 30
+        working-directory: src
+        run: |
+          set -uo pipefail
+          START=$(date +%s)
+          CAP=1680
+          : > ../golden-probe.txt
+          pass=0; fail=0; timed=0; skipped=0
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            case "$f" in \#*) continue;; esac
+            NOW=$(date +%s)
+            if [ $((NOW - START)) -ge $CAP ]; then
+              echo "CAP_REACHED after $((NOW-START))s :: remaining files not run" | tee -a ../golden-probe.txt
+              break
+            fi
+            if [ ! -f "$f" ]; then
+              echo "MISSING  $f" | tee -a ../golden-probe.txt
+              skipped=$((skipped+1)); continue
+            fi
+            timeout 120 flutter test "$f" --reporter expanded --concurrency=1 > ../one.log 2>&1
+            rc=$?
+            if [ $rc -eq 0 ]; then
+              echo "PASS     $f" | tee -a ../golden-probe.txt; pass=$((pass+1))
+            elif [ $rc -eq 124 ]; then
+              echo "TIMEOUT  $f" | tee -a ../golden-probe.txt; timed=$((timed+1))
+              tail -5 ../one.log | sed 's/^/         /' >> ../golden-probe.txt
+            else
+              echo "FAIL     $f" | tee -a ../golden-probe.txt; fail=$((fail+1))
+              grep -m3 -E "Exception|Error|failed|Golden|pixels" ../one.log | sed 's/^/         /' >> ../golden-probe.txt
+            fi
+          done < test/golden-disabled.txt
+          {
+            echo "golden-probe: pass=$pass fail=$fail timeout=$timed missing=$skipped total=$((pass+fail+timed+skipped)) elapsed=$(( $(date +%s) - START ))s"
+          } | tee -a ../golden-probe.txt
+      - name: Upload the probe report
+        timeout-minutes: 5
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-probe
+          path: golden-probe.txt
+          if-no-files-found: warn
+          retention-days: 14
