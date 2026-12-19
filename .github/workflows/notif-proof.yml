@@ -85,7 +85,21 @@ jobs:
               fi
               sleep 3
             done ) &
-          ( timeout 900 flutter test integration_test/notif_proof_test.dart -d emulator-5554 --reporter expanded > ../notif.log 2>&1 & ) || true
+          # **الجوب ده وقع مرتين على Gradle مش على التطبيق:** الرن 50489499864
+          # فشل بـ`Could not resolve io.flutter:x86_64_debug` من
+          # repo.maven.apache.org — مستودع محرّك Flutter ما اتقراش للـx86_64،
+          # والبناء وقع في ٧ ثواني. محاولة تانية بعد ما الـGradle cache اتملى
+          # بتحل الحالة دي في الغالب؛ ولو فشلت الاتنين، الخطوة بتفشل ومكتوب
+          # السبب في اللوج — مش بنعدّيها.
+          ( for attempt in 1 2; do
+              echo "=== flutter test attempt $attempt ===" >> ../notif.log
+              if timeout 900 flutter test integration_test/notif_proof_test.dart -d emulator-5554 --reporter expanded >> ../notif.log 2>&1; then
+                echo "ATTEMPT_OK $attempt" >> ../notif.log
+                break
+              fi
+              echo "ATTEMPT_FAILED $attempt" >> ../notif.log
+              sleep 20
+            done & ) || true
           # **بنستنى الإشعار يتنشر فعلًا** مش ١٥٠ ثانية وخلاص: التست بيبني
           # التطبيق ويثبّته الأول (٣–٦ دقايق)، والرن اللي فات صوّر الشريط
           # فاضي والخطوة فشلت. بنسأل اللوج كل ٥ ثواني لحد ١٢ دقيقة.
