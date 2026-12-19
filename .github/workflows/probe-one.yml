@@ -1,0 +1,78 @@
+name: Probe specific test files (full output, no APK)
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: 'Commit SHA or branch in the private repo to probe (pin the exact commit)'
+        required: true
+        default: 'main'
+      tests:
+        description: 'مسارات ملفات التست مفصولة بمسافة'
+        required: true
+        default: 'packages/nebras_ayah_share/test/share_service_test.dart'
+
+permissions:
+  contents: read
+
+env:
+  PRIVATE_REPO: aiproaz2026-jpg/tibyan-app
+  FLUTTER_VERSION: '3.50.3'
+
+jobs:
+  probe-one:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SOURCE_REF: ${{ inputs.source_ref }}
+      GH_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: setup-assets (source tree only, no signing)
+        uses: ./.github/actions/setup-assets
+        with:
+          source_ref: ${{ env.SOURCE_REF }}
+          token: ${{ env.GH_TOKEN }}
+          dest: src
+          include_signing: "false"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Resolve dependencies
+        timeout-minutes: 20
+        working-directory: src
+        run: flutter pub get
+      - name: Run the files with FULL output
+        timeout-minutes: 30
+        working-directory: src
+        run: |
+          set -uo pipefail
+          set +e
+          OUT="../probe-one.txt"
+          : > "$OUT"
+          for p in ${{ inputs.tests }}; do
+            echo "==================== $p ====================" | tee -a "$OUT"
+            # **الحزمة من مجلدها** — نفس قاعدة البوابة، وإلا المسارات النسبية تفشل.
+            dir=$(dirname "$p")
+            while [ "$dir" != "." ] && [ "$dir" != "/" ] && [ ! -f "$dir/pubspec.yaml" ]; do
+              dir=$(dirname "$dir")
+            done
+            if [ -f "$dir/pubspec.yaml" ] && [ "$dir" != "." ]; then
+              rel=${p#"$dir"/}
+              ( cd "$dir" && timeout 600 flutter test "$rel" --reporter expanded ) >> "$OUT" 2>&1
+            else
+              timeout 600 flutter test "$p" --reporter expanded >> "$OUT" 2>&1
+            fi
+            echo "EXIT=$? for $p" | tee -a "$OUT"
+          done
+          # بنطبع اللوج كله في الستيب نفسه عشان يبان في الواجهة.
+          cat "$OUT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-one
+          path: probe-one.txt
+          if-no-files-found: warn
+          retention-days: 14
