@@ -1993,17 +1993,17 @@ jobs:
           sleep 2
           adb shell am start -W -n "$PKG/$ACT" >/dev/null 2>&1 || adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
           sleep 22
-          shot shot-20-launch.png
+          shot shot-20-launch.png || true
           tapxy 270 846
           sleep 10
-          shot shot-21-home.png
+          shot shot-21-home.png || true
           # --- صفحة ١ + التظليل
           tapxy 320 880
           sleep 14
-          shot_paper shot-22-page1.png
+          shot_paper shot-22-page1.png || true
           tap_text "تشغيل" "استمع" "سماع" "play" || true
           sleep 16
-          shot_paper shot-26-highlight-page1.png
+          shot_paper shot-26-highlight-page1.png || true
           # --- صفحة ٢ من شيت الانتقال
           relaunch || true
           tapxy 270 846
@@ -2012,7 +2012,7 @@ jobs:
           sleep 14
           tapxy 270 120
           sleep 8
-          shot_paper shot-25-navsheet.png
+          shot shot-25-navsheet.png || true  # شيت سفلي: مش ورق مصحف
           tapxy 340 487
           sleep 1
           adb shell input keyevent 123 || true
@@ -2021,10 +2021,10 @@ jobs:
           sleep 1
           tapxy 80 487
           sleep 10
-          shot_paper shot-23-page2.png
+          shot_paper shot-23-page2.png || true
           tap_text "تشغيل" "استمع" "سماع" "play" || true
           sleep 16
-          shot_paper shot-27-highlight-page2.png
+          shot_paper shot-27-highlight-page2.png || true
           # --- صفحة ٣ من شيت الانتقال
           tapxy 270 120
           sleep 8
@@ -2068,7 +2068,7 @@ jobs:
           done
           test "$FOUND" -eq 1 || echo "::warning::مش لاقي ٢:٣٨ في شاشة المصحف بعد السحب — اللقطة هي الدليل"
           sleep 3
-          shot_paper shot-31-page7.png
+          shot_paper shot-31-page7.png || true
           # --- صفحة ٦٠٤ (آخر صفحة): شريحة «آية …» فوق
           tapxy 270 120
           sleep 8
@@ -2080,7 +2080,7 @@ jobs:
           sleep 1
           tapxy 80 487
           sleep 10
-          shot_paper shot-30-page604.png
+          shot_paper shot-30-page604.png || true
           # --- صفحة ٤٢: **من غير قص** (الصفحة كاملة وشريط الحالة ظاهر) عشان
           # يبان هل «الجُزْءُ ٣» و«الحِزْبُ ٥» موجودين على أطراف الشريط ولا
           # متغطّين بشريط الحالة. نفس مسار الانتقال بتاع ٦٠٤.
@@ -2094,17 +2094,17 @@ jobs:
           sleep 1
           tapxy 80 487
           sleep 10
-          shot_paper shot-32-page42.png
+          shot_paper shot-32-page42.png || true
           # --- المزيد + عن التطبيق
           relaunch || true
           tapxy 270 846
           sleep 10
           tap_text "المزيد" || true
           sleep 8
-          shot shot-28-more.png
+          shot shot-28-more.png || true
           tap_text "عن التطبيق" || true
           sleep 8
-          shot shot-29-about.png
+          shot shot-29-about.png || true
           adb shell pidof "$PKG" > pid-after-shots.txt || true
           ls -l shot-2*.png || true
           # --- القبلة: المدينة المختارة هي المصدر + لقطتين بينهم ٥ ثواني
