@@ -1359,6 +1359,31 @@ jobs:
           echo "--- أسباب أولى:"
           grep -E "Expected:|Actual:|Which:|Exception:|Error:|RangeError|NoSuchMethod|Failed assertion" ../known-reasons.log | head -40 || true
 
+      # ─────────── تسخين Gradle قبل البناء ───────────
+      # الرن 50597255879 وقع في integration_test بـ«Gradle threw an error
+      # while downloading artifacts from the network» بعد ٧ ثواني، فالتست ما
+      # اشتغلش خالص واللقطات طلعت صفر بايت. الأب: «متعتمدش على إعادة
+      # المحاولة — حط خطوة تسبق البناء تتأكد إن الاعتماديات موجودة».
+      # الستيب دي بتحل الاعتماديات وتفشل **باسم واضح** لو الشبكة وقعت، بدل
+      # ما الفشل يبان كأنه فشل تست.
+      - name: تسخين اعتماديات Gradle (بفشل واضح لو الشبكة وقعت)
+        timeout-minutes: 20
+        working-directory: src/android
+        run: |
+          set -uo pipefail
+          ok=0
+          for i in 1 2 3; do
+            if ./gradlew --no-daemon help -q > ../gradle-warm.log 2>&1; then ok=1; break; fi
+            echo "gradle warm-up attempt $i failed, retrying in 15s"
+            tail -5 ../gradle-warm.log || true
+            sleep 15
+          done
+          if [ "$ok" -ne 1 ]; then
+            echo "::error::اعتماديات Gradle مش موجودة والشبكة وقعت — ده فشل بنية تحتية مش فشل تست. اللوج: gradle-warm.log"
+            exit 1
+          fi
+          echo "GRADLE_WARM_OK"
+
       - name: integration_test — البوابة (دوس بالنص من جوه Flutter)
         working-directory: src
         timeout-minutes: 35
