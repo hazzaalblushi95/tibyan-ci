@@ -2125,6 +2125,53 @@ jobs:
             tap_text "عن التطبيق" || true
             sleep 8
             shot shot-29-about.png || true
+            # --- **سطر «ضبط التاريخ الهجري» من التطبيق الحقيقي** (قرار الأب
+            # ٢:٣: اللقطة اللي تتبعت من **المحاكي** مش رندر تست). الرندر في
+            # الـCI بيرسم مربعات مهما حمّلنا خطوط. الطريق: الرئيسية ← بلاطة
+            # «الورد» (بالنص من uiautomator، وإلا بتمرير ودوس على شبكة نقاط)،
+            # والبوابة: اللقطة موجودة، ومش نفس صورة الرئيسية، والتطبيق في
+            # الفورجراوند.
+            relaunch || true
+            tapxy 270 846 || true
+            sleep 6
+            shot shot-40-home-before-wird.png || true
+            BEFORE=$(md5of shot-40-home-before-wird.png 2>/dev/null || echo none)
+            WIRD_OK=no
+            for attempt in 1 2 3 4; do
+              adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+              adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || true
+              XY=$(python3 /tmp/tap.py "الورد" "الورد اليومي" 2>/dev/null || true)
+              if [ -n "$XY" ]; then
+                echo "WIRD tapped by text at $XY (attempt $attempt)"
+                tapxy $XY
+              else
+                echo "WIRD no text node (attempt $attempt) — sweeping coordinates"
+                for xy in "270 470" "150 520" "390 520" "270 620"; do
+                  tapxy $xy
+                  sleep 5
+                  CUR=$(adb exec-out screencap -p 2>/dev/null | md5sum | awk '{print $1}')
+                  if [ "$CUR" != "$BEFORE" ]; then WIRD_OK=maybe; break; fi
+                done
+              fi
+              sleep 6
+              if focus_ok; then
+                CUR=$(adb exec-out screencap -p 2>/dev/null | md5sum | awk '{print $1}')
+                if [ "$CUR" != "$BEFORE" ]; then WIRD_OK=yes; break; fi
+              fi
+              adb shell input swipe 270 700 270 300 300 || true
+              sleep 4
+            done
+            adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+            adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || true
+            python3 /tmp/tap.py dump > "text-wird.txt" 2>/dev/null || true
+            shot shot-41-wird.png || true
+            AFTER=$(md5of shot-41-wird.png 2>/dev/null || echo none)
+            if [ "$WIRD_OK" = "no" ] || [ "$AFTER" = "$BEFORE" ]; then
+              echo "::error::WIRD — مقدرتش أفتح شاشة الورد (اللقطة زي الرئيسية أو مش اتفتحت)"
+              GATE_FAILS=$((GATE_FAILS+1))
+            else
+              echo "WIRD screen captured (md5 ${BEFORE:0:8}->${AFTER:0:8})"
+            fi
             adb shell pidof "$PKG" > pid-after-shots.txt || true
             ls -l shot-2*.png || true
             # --- القبلة: المدينة المختارة هي المصدر + لقطتين بينهم ٥ ثواني
