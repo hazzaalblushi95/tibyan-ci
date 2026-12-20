@@ -1673,12 +1673,27 @@ jobs:
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
           adb shell wm size 1080x2400 || true
           adb shell wm density 480 || true
+          # **شريط الإشعارات كان مفتوح** من خطوة إثبات الإشعار اللي قبلنا (بتعمل
+          # `expand-notifications` ومبتقفلوش)، فأول لقطة قارئ طلعت صورة الشريط
+          # مش صورة الصفحة (الرن 50630271166: ١١٦٨٢٤ بايت من الشريط). بنقفله
+          # قبل التست وبعيد قبل اللقطة.
+          adb shell cmd statusbar collapse || true
+          adb shell input keyevent 4 || true
+          sleep 1
           rm -f ../reader.log ../reader_page.png
           ( timeout 1200 flutter test integration_test/reader_test.dart -d emulator-5554 --reporter expanded > ../reader.log 2>&1 ) &
           # اللقطة وقت ما الصفحة معروضة فعلًا: نستنى سطر READER_HOLD start.
           for i in $(seq 1 600); do
             if grep -q "READER_HOLD start" ../reader.log 2>/dev/null; then
+              adb shell cmd statusbar collapse || true
               sleep 1
+              # **التطبيق في المقدمة؟** لقطة لشاشة تانية مش دليل.
+              FOCUS=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus || true)
+              echo "READER_FOCUS $FOCUS"
+              case "$FOCUS" in
+                *com.tibyan.app*) : ;;
+                *) echo "::error::التطبيق مش في المقدمة وقت اللقطة ($FOCUS)"; exit 1 ;;
+              esac
               adb exec-out screencap -p > ../reader_page.png || true
               break
             fi
