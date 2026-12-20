@@ -1566,6 +1566,32 @@ jobs:
           done
           [ "$BAD" -eq 0 ] || exit 1
 
+      # ─────────── لقطتين الأب: صفحة ٤٢ والورد — من جوه التطبيق ───────────
+      # **القاعدة (الأب): أي خطوة لازم تفشل لو مخرجها ناقص أو صفر بايت.**
+      # التست بيكتب اللقطتين في `Directory.systemTemp` (= `code_cache`)،
+      # والملف بيتسحب بـ`run-as` قبل ما التطبيق يتقفل.
+      - name: لقطة صفحة ٤٢ ولقطة الورد من جوه التست
+        if: always()
+        timeout-minutes: 10
+        run: |
+          set -uo pipefail
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
+          grep -hE 'GATE_IT (10-page42|11-wird|shot=)' gate.log src/gate.log 2>/dev/null || true
+          bad=""
+          for n in page42 wird; do
+            adb shell run-as com.tibyan.app cat "code_cache/$n.png" > "$n.png" 2>/dev/null || true
+            sz=$(stat -c%s "$n.png" 2>/dev/null || echo 0)
+            magic=$(head -c 8 "$n.png" 2>/dev/null | od -An -tx1 | tr -d ' \n' || true)
+            echo "SHOT $n bytes=$sz magic=$magic"
+            if [ "$sz" -lt 1000 ] || [ "$magic" != "89504e470d0a1a0a" ]; then
+              echo "::error::لقطة $n ناقصة أو مش PNG (bytes=$sz magic=$magic)"
+              bad="$bad $n"
+            fi
+          done
+          if [ -n "$bad" ]; then exit 1; fi
+          echo "SHOT_OK page42+wird"
+
       - name: Upload the gate log
         if: always()
         timeout-minutes: 5
@@ -1582,6 +1608,8 @@ jobs:
             notif.txt
             status_bar.png
             home.png
+            page42.png
+            wird.png
             res.txt
             notif.log
             notif_shade.png
