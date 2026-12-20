@@ -1677,6 +1677,7 @@ jobs:
           # (expand-notifications من غير قفل)، فأول لقطة طلعت صورة الشريط.
           adb shell cmd statusbar collapse || true
           adb shell input keyevent 4 || true
+          adb logcat -c || true
           sleep 1
           rm -f ../reader.log ../reader_open.png ../reader_jump.png ../reader_zoom.png ../reader_missing.png ../reader_unsupported.png
           ( timeout 1500 flutter test integration_test/reader_test.dart -d emulator-5554 --reporter expanded > ../reader.log 2>&1 ) &
@@ -1690,7 +1691,11 @@ jobs:
                 echo "READER_FOCUS $phase $FOCUS"
                 case "$FOCUS" in
                   *com.tibyan.app*) : ;;
-                  *) echo "::error::التطبيق مش في المقدمة وقت لقطة $phase ($FOCUS)"; exit 1 ;;
+                  *)
+                    echo "::error::التطبيق مش في المقدمة وقت لقطة $phase ($FOCUS)"
+                    # **سبب خروج التطبيق**: من غير السطور دي بنخمّن.
+                    adb logcat -d -t 600 2>/dev/null | grep -iE "FATAL EXCEPTION|AndroidRuntime|E/flutter|ANR in|Force finishing|Process .* has died|Low Memory|lmkd" | tail -25 || true
+                    exit 1 ;;
                 esac
                 adb exec-out screencap -p > "../reader_$phase.png" || true
                 shot=1
