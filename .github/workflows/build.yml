@@ -1920,7 +1920,7 @@ jobs:
             PY
             tap_text() {
               adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-              adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || true
+              adb pull /sdcard/ui.xml /tmp/ui.xml 2>&1 | tee -a uia.log || true
               OUT=$(python3 /tmp/tap.py "$@" || true)
               if [ -n "$OUT" ]; then
                 X=$(echo "$OUT" | awk '{print $1}'); Y=$(echo "$OUT" | awk '{print $2}')
@@ -1987,7 +1987,7 @@ jobs:
             relaunch() {
               adb shell am force-stop "$PKG" || true
               sleep 2
-              adb shell am start -W -n "$PKG/$ACT" >/dev/null 2>&1 || adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+              adb shell am start -W -n "$PKG/$ACT" 2>&1 | tee -a route.log || adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 2>&1 | tee -a route.log || true
               for i in $(seq 1 15); do
                 sleep 4
                 if focus_ok; then echo "[$(date -u +%H:%M:%S)] app focused after $((i*4))s"; GATE_FOCUS=$((GATE_FOCUS+1)); return 0; fi
@@ -2019,35 +2019,19 @@ jobs:
               echo "::error::NAV sheet never opened (tried y=30/45/70/120 at x=270)"
               GATE_FAILS=$((GATE_FAILS+1)); return 1
             }
-            # **مسار الاختبار الآلي** (قرار الأب ٢٠/١٢): `am start` بـextras،
-            # مفيش سكيم ولا intent-filter. القائمة البيضاء في التطبيق:
-            # mushaf (صفحة ١–٦٠٤) وwird. ده بيخلّي اللقطات حتمية ومش بتتكسر
-            # مع أي تغيير تخطيط — بدل الدوس على الشيت وإحداثياته.
-            relaunch_to() {  # route [page]
-              local route="$1" page="${2:-0}"
+            # **ملاحظة (٢٠/١٢ ٠٧:٠٠):** مسار الاختبار الآلي بالـextras اتشال من
+            # التطبيق — الأب رفض أي كود تست في نسخة بتتوزّع، و`isMinifyEnabled
+            # = false` في الـrelease يعني R8 مش هيشيل السلاسل من الـDEX. رجعنا
+            # للتنقل العادي، وأي شاشة مش بنوصلها بتفشل بصوت عالي مش بتتصوّر غلط.
+            relaunch_to() {  # [route] [page] — بيتجاهل الباراميترز ويقلع عادي
               adb shell am force-stop "$PKG" || true
               sleep 2
-              # **مخرجات `am start` بتتسجل** — الرن 50578695344 قال «مش في
-              # الفورجراوند» وإحنا مش عارفين ليه لأن المخرج كان متبلّع.
-              if [ "$route" = "mushaf" ]; then
-                adb shell am start -n "$PKG/$ACT" --es nibras_route mushaf --ei nibras_page "$page" 2>&1 | tee -a route.log || true
-              else
-                adb shell am start -n "$PKG/$ACT" --es nibras_route "$route" 2>&1 | tee -a route.log || true
-              fi
+              adb shell am start -W -n "$PKG/$ACT" 2>&1 | tee -a route.log || true
               for i in $(seq 1 15); do
                 sleep 4
-                if focus_ok; then echo "ROUTE $route/$page focused after $((i*4))s"; GATE_FOCUS=$((GATE_FOCUS+1)); return 0; fi
+                if focus_ok; then echo "RELAUNCH focused after $((i*4))s"; GATE_FOCUS=$((GATE_FOCUS+1)); return 0; fi
               done
-              # محاولة تانية بإقلاع عادي (من غير extras) عشان نفرّق بين
-              # «الـextras كسرت الإقلاع» و«الإقلاع نفسه فشل».
-              echo "::warning::ROUTE $route/$page — محاولة إقلاع عادي للتشخيص"
-              adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
-              sleep 12
-              if focus_ok; then
-                echo "::error::ROUTE $route/$page — الإقلاع العادي شغال والـextras لأ ⇒ المسار هو المشكلة"
-              else
-                echo "::error::ROUTE $route/$page — حتى الإقلاع العادي فشل"
-              fi
+              echo "::error::RELAUNCH — التطبيق مش في الفورجراوند"
               GATE_FAILS=$((GATE_FAILS+1)); return 1
             }
             open_mushaf() {
@@ -2061,7 +2045,7 @@ jobs:
             }
             adb shell am force-stop "$PKG" || true
             sleep 2
-            adb shell am start -W -n "$PKG/$ACT" >/dev/null 2>&1 || adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+            adb shell am start -W -n "$PKG/$ACT" 2>&1 | tee -a route.log || adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 2>&1 | tee -a route.log || true
             sleep 22
             shot shot-20-launch.png || true
             tapxy 270 846
@@ -2131,7 +2115,7 @@ jobs:
             # طلعت الرئيسية — والتحقق من النصوص اتمسك بآية اليوم. بنتحقق إننا في
             # المصحف الأول: مفيش «آية اليوم» في الشاشة.)
             relaunch || true
-            dump_ui() { adb shell uiautomator dump /sdcard/ui7.xml >/dev/null 2>&1 || true; adb pull /sdcard/ui7.xml /tmp/ui7.xml >/dev/null 2>&1 || true; python3 -c "import re;x=open('/tmp/ui7.xml',encoding='utf-8').read();print(' | '.join(sorted({v.strip() for v in re.findall(r'(?:text|content-desc)=\"([^\"]+)\"',x) if v.strip()})))" 2>/dev/null || true; }
+            dump_ui() { adb shell uiautomator dump /sdcard/ui7.xml >/dev/null 2>&1 || true; adb pull /sdcard/ui7.xml /tmp/ui7.xml 2>&1 | tee -a uia.log || true; python3 -c "import re;x=open('/tmp/ui7.xml',encoding='utf-8').read();print(' | '.join(sorted({v.strip() for v in re.findall(r'(?:text|content-desc)=\"([^\"]+)\"',x) if v.strip()})))" 2>/dev/null || true; }
             # تبويب المصحف في الشريط السفلي.
             open_mushaf || true
             sleep 12
@@ -2170,10 +2154,24 @@ jobs:
             tapxy 80 487
             sleep 10
             shot_paper shot-30-page604.png || true
-            # --- صفحة ٤٢ **حتمية** بمسار الاختبار الآلي (extras) — مفيش
-            # دوس على الشيت ولا إحداثيات. الصفحة رقمها في الـextras.
-            relaunch_to mushaf 42 || true
-            sleep 8
+            # --- صفحة ٤٢: قلع عادي ← المصحف ← شيت الانتقال (بالتحقق).
+            # **مفيش مسار مختصر**: لو الشيت مفتحش، الستيب بتفشل بدل ما تصوّر
+            # ص١ وتسميها ٤٢.
+            relaunch_to || true
+            sleep 4
+            tapxy 270 846 || true
+            sleep 6
+            open_mushaf || true
+            open_nav || true
+            sleep 3
+            tapxy 340 487 || true
+            sleep 1
+            adb shell input keyevent 123 || true
+            for k in 1 2 3 4 5 6; do adb shell input keyevent 67 || true; done
+            adb shell input text "42" || true
+            sleep 1
+            tapxy 80 487 || true
+            sleep 10
             shot_paper shot-32-page42.png || true
             # --- المزيد + عن التطبيق
             relaunch || true
@@ -2185,18 +2183,37 @@ jobs:
             tap_text "عن التطبيق" || true
             sleep 8
             shot shot-29-about.png || true
-            # --- **سطر «ضبط التاريخ الهجري» من التطبيق الحقيقي** (قرار الأب
-            # ٢:٣: لقطة من المحاكي مش رندر تست). بمسار الاختبار الآلي:
-            # `nibras_route wird` بيفتح شاشة الورد مباشرة — مفيش تمرير ولا
-            # إحداثي بلاطة، فمش بتتكسر مع تغيير التخطيط.
-            relaunch_to wird || true
+            # --- **سطر «ضبط التاريخ الهجري»** من التطبيق الحقيقي: قلع ← دخول
+            # كضيف ← الرئيسية (كارت الصلاة) ← تمرير ← صورة الشبكة ← دوسة
+            # بلاطة «الورد». الإحداثي `WIRD_XY` بيتعلّم من صورة الشبكة.
+            relaunch_to || true
+            HOME_OK=no
+            for attempt in 1 2 3 4 5; do
+              tapxy 270 846 || true
+              sleep 6
+              if home_ok; then HOME_OK=yes; break; fi
+            done
+            if [ "$HOME_OK" != "yes" ]; then
+              echo "::error::HOME — التطبيق واقف على بوابة الدخول مش على الرئيسية"
+              GATE_FAILS=$((GATE_FAILS+1))
+            fi
+            adb shell input swipe 270 700 270 300 350 || true
+            sleep 3
+            adb shell input swipe 270 700 270 300 350 || true
+            sleep 4
+            shot shot-40-home-grid.png || true
+            BEFORE=$(md5of shot-40-home-grid.png 2>/dev/null || echo none)
+            WIRD_XY="${WIRD_XY:-270 520}"
+            echo "WIRD tap at $WIRD_XY"
+            tapxy $WIRD_XY || true
             sleep 8
             shot shot-41-wird.png || true
-            if [ ! -s shot-41-wird.png ]; then
-              echo "::error::WIRD — اللقطة مش موجودة"
+            AFTER=$(md5of shot-41-wird.png 2>/dev/null || echo none)
+            if [ "$AFTER" = "$BEFORE" ]; then
+              echo "::error::WIRD — الشاشة ماتغيّرتش بعد دوسة $WIRD_XY"
               GATE_FAILS=$((GATE_FAILS+1))
             else
-              echo "WIRD screen captured ($(stat -c%s shot-41-wird.png) bytes)"
+              echo "WIRD screen captured (md5 ${BEFORE:0:8}->${AFTER:0:8})"
             fi
             adb shell pidof "$PKG" > pid-after-shots.txt || true
             ls -l shot-2*.png || true
@@ -2205,7 +2222,7 @@ jobs:
             # … bearing=…`) مش من الصورة.
             adb shell am force-stop "$PKG" || true
             sleep 3
-            adb shell am start -W -n "$PKG/$ACT" >/dev/null 2>&1 || true
+            adb shell am start -W -n "$PKG/$ACT" 2>&1 | tee -a route.log || true
             # التطبيق على الإيميوليتور بياخد وقت لحد أول إطار — بنستنى إن الشاشة
             # بقت بتاعته فعلًا قبل أي لمسة (المحاولة اللي فاتت لمست الـlauncher).
             for i in $(seq 1 15); do
