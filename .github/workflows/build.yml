@@ -1371,9 +1371,16 @@ jobs:
         working-directory: src/android
         run: |
           set -uo pipefail
+          # **الريبو مش بيشحن `gradlew`** (Flutter بيستخدم الـwrapper بتاعه)،
+          # فالستيب دي بتتخطى بهدوء لو مش موجود — مش تفشل. الرن 50600733400
+          # فشل هنا بـ`./gradlew: No such file or directory` وأوقف الجوب كله.
+          if [ ! -f ./gradlew ]; then
+            echo "GRADLE_WARM_SKIP — مفيش gradlew في الريبو، Flutter بيستخدم wrapper تاني"
+            exit 0
+          fi
           ok=0
           for i in 1 2 3; do
-            if ./gradlew --no-daemon help -q > ../gradle-warm.log 2>&1; then ok=1; break; fi
+            if sh ./gradlew --no-daemon help -q > ../gradle-warm.log 2>&1; then ok=1; break; fi
             echo "gradle warm-up attempt $i failed, retrying in 15s"
             tail -5 ../gradle-warm.log || true
             sleep 15
