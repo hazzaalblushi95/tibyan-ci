@@ -2076,7 +2076,11 @@ jobs:
             # FittedBox. البوابة: اللقطة لازم **تختلف** عن الصفحة العادية،
             # وإلا يبقى مفيش تظليل ومفيش دليل.
             BEFORE_SEL=$(md5of shot-22-page1.png 2>/dev/null || echo none)
-            adb shell /data/local/tmp/dtap.sh 270 300 || true
+            # **ضغطتين متتاليتين في نفس نداء adb** — `sendevent` في
+            # dtap.sh ما سجّلش تحديد في 50578695344 (اللقطة طلعت زي الصفحة
+            # العادية، والبوابة مسكتها). `input tap` مرتين ورا بعض أسرع من
+            # مهلة الضغطتين (`_tapWindow`).
+            adb shell "input tap 270 300; input tap 270 300" || true
             sleep 5
             shot shot-42-page1-selected.png || true
             SEL=$(md5of shot-42-page1-selected.png 2>/dev/null || echo none)
