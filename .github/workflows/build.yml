@@ -1995,6 +1995,20 @@ jobs:
               echo "::error::relaunch — التطبيق مش في الفورجراوند بعد ٦٠ ثانية: $(focus_now)"
               GATE_FAILS=$((GATE_FAILS+1)); return 1
             }
+            # **فتح المصحف بالنتيجة مش بالإحداثي**: الشريط السفلي ٥ تبويبات
+            # (الإعدادات · القبلة · المشكاة · المصحف · الرئيسية) والمصحف عند x≈365.
+            # الرن 50559369287 دوس على 320 (بين المشكاة والمصحف) وفضل على الرئيسية
+            # ٦ لقطات — البوابة مسكتها. بنجرّب المراكز القريبة لحد ما **ورق**
+            # يظهر على الشاشة، وإلا تفشل.
+            open_mushaf() {
+              for x in 365 340 390 320; do
+                tapxy "$x" 880
+                sleep 7
+                if paper_ok; then echo "MUSHAF opened at x=$x y=880"; return 0; fi
+              done
+              echo "::error::MUSHAF never opened (tried x=365/340/390/320 at y=880)"
+              GATE_FAILS=$((GATE_FAILS+1)); return 1
+            }
             adb shell am force-stop "$PKG" || true
             sleep 2
             adb shell am start -W -n "$PKG/$ACT" >/dev/null 2>&1 || adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
@@ -2004,7 +2018,7 @@ jobs:
             sleep 10
             shot shot-21-home.png || true
             # --- صفحة ١ + التظليل
-            tapxy 320 880
+            open_mushaf || true
             sleep 14
             shot_paper shot-22-page1.png || true
             tap_text "تشغيل" "استمع" "سماع" "play" || true
@@ -2014,7 +2028,7 @@ jobs:
             relaunch || true
             tapxy 270 846
             sleep 10
-            tapxy 320 880
+            open_mushaf || true
             sleep 14
             tapxy 270 120
             sleep 8
@@ -2050,7 +2064,7 @@ jobs:
             relaunch || true
             dump_ui() { adb shell uiautomator dump /sdcard/ui7.xml >/dev/null 2>&1 || true; adb pull /sdcard/ui7.xml /tmp/ui7.xml >/dev/null 2>&1 || true; python3 -c "import re;x=open('/tmp/ui7.xml',encoding='utf-8').read();print(' | '.join(sorted({v.strip() for v in re.findall(r'(?:text|content-desc)=\"([^\"]+)\"',x) if v.strip()})))" 2>/dev/null || true; }
             # تبويب المصحف في الشريط السفلي.
-            tapxy 320 880
+            open_mushaf || true
             sleep 12
             ON_MUSHAF=0
             for i in 1 2 3; do
@@ -2058,7 +2072,7 @@ jobs:
               if printf '%s' "$TXT" | grep -q 'المصحف' && ! printf '%s' "$TXT" | grep -q 'آية اليوم'; then ON_MUSHAF=1; break; fi
               tapxy 270 846   # زرار الدخول كضيف لو ظهر
               sleep 6
-              tapxy 320 880
+              open_mushaf || true
               sleep 10
             done
             test "$ON_MUSHAF" -eq 1 || echo "::warning::مش واضح إننا في شاشة المصحف — اللقطة هي الدليل"
