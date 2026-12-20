@@ -1663,9 +1663,9 @@ jobs:
           done
           [ "$BAD" -eq 0 ] || exit 1
 
-      - name: القارئ — PDF محلي من صفحتين · فتح · تنقّل · رجوع لنفس الصفحة
+      - name: القارئ — فتح · قفز · تكبير · ملف ناقص · صيغة تالفة · رجوع
         if: always()
-        timeout-minutes: 25
+        timeout-minutes: 30
         working-directory: src
         run: |
           set -uo pipefail
@@ -1673,33 +1673,34 @@ jobs:
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
           adb shell wm size 1080x2400 || true
           adb shell wm density 480 || true
-          # **شريط الإشعارات كان مفتوح** من خطوة إثبات الإشعار اللي قبلنا (بتعمل
-          # `expand-notifications` ومبتقفلوش)، فأول لقطة قارئ طلعت صورة الشريط
-          # مش صورة الصفحة (الرن 50630271166: ١١٦٨٢٤ بايت من الشريط). بنقفله
-          # قبل التست وبعيد قبل اللقطة.
+          # شريط الإشعارات كان مفتوح من خطوة إثبات الإشعار اللي قبلنا
+          # (expand-notifications من غير قفل)، فأول لقطة طلعت صورة الشريط.
           adb shell cmd statusbar collapse || true
           adb shell input keyevent 4 || true
           sleep 1
-          rm -f ../reader.log ../reader_page.png
-          ( timeout 1200 flutter test integration_test/reader_test.dart -d emulator-5554 --reporter expanded > ../reader.log 2>&1 ) &
-          # اللقطة وقت ما الصفحة معروضة فعلًا: نستنى سطر READER_HOLD start.
-          for i in $(seq 1 600); do
-            if grep -q "READER_HOLD start" ../reader.log 2>/dev/null; then
-              adb shell cmd statusbar collapse || true
+          rm -f ../reader.log ../reader_open.png ../reader_jump.png ../reader_zoom.png ../reader_missing.png ../reader_unsupported.png
+          ( timeout 1500 flutter test integration_test/reader_test.dart -d emulator-5554 --reporter expanded > ../reader.log 2>&1 ) &
+          # لقطة لكل طور: بنستنى سطر READER_SHOT_READY <phase> ونصور ساعتها.
+          for phase in open jump zoom missing unsupported; do
+            shot=0
+            for i in $(seq 1 400); do
+              if grep -q "READER_SHOT_READY $phase" ../reader.log 2>/dev/null; then
+                adb shell cmd statusbar collapse || true
+                FOCUS=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus || true)
+                echo "READER_FOCUS $phase $FOCUS"
+                case "$FOCUS" in
+                  *com.tibyan.app*) : ;;
+                  *) echo "::error::التطبيق مش في المقدمة وقت لقطة $phase ($FOCUS)"; exit 1 ;;
+                esac
+                adb exec-out screencap -p > "../reader_$phase.png" || true
+                shot=1
+                break
+              fi
               sleep 1
-              # **التطبيق في المقدمة؟** لقطة لشاشة تانية مش دليل.
-              FOCUS=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus || true)
-              echo "READER_FOCUS $FOCUS"
-              case "$FOCUS" in
-                *com.tibyan.app*) : ;;
-                *) echo "::error::التطبيق مش في المقدمة وقت اللقطة ($FOCUS)"; exit 1 ;;
-              esac
-              adb exec-out screencap -p > ../reader_page.png || true
-              break
-            fi
-            sleep 1
+            done
+            [ "$shot" = 1 ] || { echo "::error::مفيش نافذة لقطة للطور $phase"; exit 1; }
           done
-          grep -E "READER_" ../reader.log | head -10 || true
+          grep -E "READER_" ../reader.log | head -20 || true
           [ -s ../reader.log ] || { echo "::error::لوج القارئ فاضي — التست ما اشتغلش"; exit 1; }
           if grep -qE "\[E\]|Failed to load|Error: " ../reader.log; then
             echo "::error::تست القارئ ماشتغلش (خطأ كومبايل/تحميل)"
@@ -1709,12 +1710,21 @@ jobs:
           grep -qE "READER_OPEN .*pages=[0-9]+ rendered=yes" ../reader.log || { echo "::error::مفيش READER_OPEN pages=N rendered=yes"; exit 1; }
           PG=$(grep -oE "READER_OPEN .*pages=[0-9]+" ../reader.log | grep -oE "pages=[0-9]+" | head -1 | cut -d= -f2)
           [ "${PG:-0}" -gt 0 ] || { echo "::error::عدد صفحات الملف صفر"; exit 1; }
+          grep -q "READER_JUMP from=1 to=2 ok" ../reader.log || { echo "::error::القفز لصفحة ما اتحققش"; exit 1; }
+          grep -q "READER_ZOOM gesture=pinch" ../reader.log || { echo "::error::التكبير ما اتعملش"; exit 1; }
+          grep -q "READER_MISSING shown=yes" ../reader.log || { echo "::error::ملف مش موجود ما قالش السبب"; exit 1; }
+          grep -q "READER_UNSUPPORTED shown=yes" ../reader.log || { echo "::error::صيغة تالفة ما قالتش السبب"; exit 1; }
           RS=$(grep -oE "READER_RESUME page=[0-9]+" ../reader.log | head -1 | cut -d= -f2)
           [ "${RS:-0}" -gt 1 ] || { echo "::error::READER_RESUME مش أكبر من ١ (page=${RS:-none})"; exit 1; }
-          SZ=$(stat -c%s ../reader_page.png 2>/dev/null || echo 0)
-          MAGIC=$(head -c 8 ../reader_page.png 2>/dev/null | od -An -tx1 | tr -d ' \n' || true)
-          echo "READER_SHOT bytes=$SZ magic=$MAGIC"
-          { [ "$SZ" -gt 10000 ] && [ "$MAGIC" = "89504e470d0a1a0a" ]; } || { echo "::error::لقطة القارئ ناقصة أو مش PNG (bytes=$SZ magic=$MAGIC)"; exit 1; }
+          # التكبير لازم يبان في الصورة: لقطة التكبير مختلفة عن اللي قبلها.
+          cmp -s ../reader_jump.png ../reader_zoom.png && { echo "::error::التكبير ما غيّرش الصورة — نفس البايتات"; exit 1; }
+          for phase in open jump zoom missing unsupported; do
+            f="../reader_$phase.png"
+            SZ=$(stat -c%s "$f" 2>/dev/null || echo 0)
+            MAGIC=$(head -c 8 "$f" 2>/dev/null | od -An -tx1 | tr -d ' \n' || true)
+            echo "READER_SHOT $phase bytes=$SZ magic=$MAGIC"
+            { [ "$SZ" -gt 10000 ] && [ "$MAGIC" = "89504e470d0a1a0a" ]; } || { echo "::error::لقطة $phase ناقصة أو مش PNG (bytes=$SZ magic=$MAGIC)"; exit 1; }
+          done
           echo "READER_OK pages=$PG resume=$RS"
 
       - name: Upload the gate log
@@ -1741,7 +1751,11 @@ jobs:
             notif.log
             notif_shade.png
             reader.log
-            reader_page.png
+            reader_open.png
+            reader_jump.png
+            reader_zoom.png
+            reader_missing.png
+            reader_unsupported.png
             audit.log
             shot_*.png
           if-no-files-found: ignore
