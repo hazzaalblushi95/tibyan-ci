@@ -2144,8 +2144,33 @@ jobs:
             # والبوابة: اللقطة موجودة، ومش نفس صورة الرئيسية، والتطبيق في
             # الفورجراوند.
             relaunch || true
-            tapxy 270 846 || true
-            sleep 6
+            # **بوابة الدخول بتظهر بعد إعادة التشغيل**: لازم نتأكد إننا على
+            # الرئيسية فعلًا قبل ما ندوّر على بلاطة الورد. الرن 50568022688
+            # صوّر شاشة الدخول وسمّاها «الورد» لأن البوابة كانت بتقيس
+            # «الصورة اتغيّرت» بس. القياس هنا: كارت الصلاة أخضر غامق عند
+            # (270,600) على الرئيسية، وأبيض في بوابة الدخول.
+            home_ok() {
+              adb exec-out screencap > /tmp/px2.raw 2>/dev/null || return 1
+              local w off rgb r g b
+              w=$(od -An -tu4 -N4 /tmp/px2.raw | tr -d ' ')
+              [ -n "$w" ] || return 1
+              off=$(( 12 + (600 * w + 270) * 4 ))
+              rgb=$(dd if=/tmp/px2.raw bs=1 skip=$off count=3 2>/dev/null | od -An -tu1 | tr -s ' ')
+              set -- $rgb
+              r=${1:-255}; g=${2:-255}; b=${3:-255}
+              echo "HOME px(270,600)=$r,$g,$b"
+              [ "$r" -lt 90 ] && [ "$g" -ge 60 ] && [ "$g" -le 150 ] && [ "$b" -lt 110 ]
+            }
+            HOME_OK=no
+            for attempt in 1 2 3 4 5; do
+              tapxy 270 846 || true     # «دخول كضيف»
+              sleep 6
+              if home_ok; then HOME_OK=yes; break; fi
+            done
+            if [ "$HOME_OK" != "yes" ]; then
+              echo "::error::HOME — التطبيق واقف على بوابة الدخول مش على الرئيسية"
+              GATE_FAILS=$((GATE_FAILS+1))
+            fi
             shot shot-40-home-before-wird.png || true
             BEFORE=$(md5of shot-40-home-before-wird.png 2>/dev/null || echo none)
             WIRD_OK=no
