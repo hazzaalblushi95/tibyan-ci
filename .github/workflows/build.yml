@@ -2113,12 +2113,31 @@ jobs:
             shot_fail() {
               echo "::error::SHOT $1 — $2"
               echo "::error::current focus: $(focus_now)"
+              # **سبب خروج التطبيق**: الرن اللي فات التطبيق اختفى عند صفحة ٤٢
+              # ومفيش FATAL كان متسجّل، لأن فحص الكراش كان في خطوة الإقلاع
+              # قبل الدوس. بنسحب آخر اللوج هنا عشان السبب يبان.
+              adb logcat -d -t 400 2>/dev/null | grep -iE "FATAL EXCEPTION|AndroidRuntime|E/flutter|ANR in|Force finishing|Process .* has died" | tail -20 || true
               GATE_FAILS=$((GATE_FAILS+1))
               GATE_SHOTS+=("FAILED:$1")
             }
+            # التطبيق خرج من المقدمة؟ محاولة إعادة تشغيل واحدة قبل الحكم.
+            relaunch_app() {
+              echo "[$(date -u +%H:%M:%S)] RELAUNCH محاولة إعادة تشغيل التطبيق"
+              if [ -n "${ACT:-}" ]; then
+                adb shell am start -W -n "$PKG/$ACT" >/dev/null 2>&1 || true
+              fi
+              focus_ok || adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+              sleep 5
+              focus_ok
+            }
             shot() {  # name
               local name="$1" sz
-              if ! focus_ok; then shot_fail "$name" "التطبيق مش في الفورجراوند"; return 1; fi
+              if ! focus_ok; then
+                if ! relaunch_app; then
+                  shot_fail "$name" "التطبيق مش في الفورجراوند (وبعد محاولة إعادة تشغيل واحدة)"; return 1
+                fi
+                echo "RELAUNCHED for $name"
+              fi
               adb exec-out screencap -p > "$name" || { shot_fail "$name" "screencap فشل"; return 1; }
               sz=$(stat -c%s "$name" 2>/dev/null || echo 0)
               if [ "${sz:-0}" -lt 5000 ]; then shot_fail "$name" "الملف $sz بايت (ناقص)"; return 1; fi
