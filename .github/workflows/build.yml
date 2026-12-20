@@ -1334,6 +1334,31 @@ jobs:
           flutter test test/mushaf_audio_test.dart --reporter expanded 2>&1 | tee ../mushaf-unit.log || true
           grep -E 'RIGHT_INVARIANT|Some tests failed|All tests passed|expected:|actual:' ../mushaf-unit.log | head -20 || true
 
+      # ─────────── سبب مكتوب لكل تست في known-failures ───────────
+      # الأب (٢٠ ديسمبر): «القايمة دي بتقصر، وأي سطر مالوش سبب = دين مخفي»،
+      # و«عايز تصنيف للـ٤٧ مش عدد». البوابة نفسها بتطبع `why: بلا رسالة خطأ`
+      # لأنها مش بتقرا تفاصيل الفشل. الستيب دي بتشغّل ملفات القايمة كلها
+      # بـ`--reporter expanded` وتكتب الأسباب في `known-reasons.log`.
+      - name: أسباب الفشل المعروف — من اللوج مش من التخمين
+        if: always()
+        timeout-minutes: 25
+        working-directory: src
+        run: |
+          set -uo pipefail
+          files=$(awk -F' :: ' '/^test\//{print $1}' test/known-failures.txt | sort -u | tr '\n' ' ')
+          echo "FILES: $files"
+          if [ -z "$files" ]; then echo "::error::known-failures.txt فاضي أو مش مقروء"; exit 1; fi
+          flutter test $files --reporter expanded > ../known-reasons.log 2>&1 || true
+          sz=$(stat -c%s ../known-reasons.log 2>/dev/null || echo 0)
+          echo "KNOWN_REASONS bytes=$sz"
+          if [ "$sz" -lt 200 ]; then
+            echo "::error::ملف أسباب الفشل ناقص ($sz بايت)"
+            exit 1
+          fi
+          grep -E "^[0-9]{2}:[0-9]{2} \+[0-9]+ -[0-9]+:" ../known-reasons.log | tail -60 || true
+          echo "--- أسباب أولى:"
+          grep -E "Expected:|Actual:|Which:|Exception:|Error:|RangeError|NoSuchMethod|Failed assertion" ../known-reasons.log | head -40 || true
+
       - name: integration_test — البوابة (دوس بالنص من جوه Flutter)
         working-directory: src
         timeout-minutes: 35
@@ -1615,6 +1640,7 @@ jobs:
           path: |
             gate.log
             mushaf-unit.log
+            known-reasons.log
             mishkat.log
             probe_rizq.png
             probe_books.png
