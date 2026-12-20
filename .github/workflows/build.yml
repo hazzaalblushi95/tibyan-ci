@@ -2019,6 +2019,26 @@ jobs:
               echo "::error::NAV sheet never opened (tried y=30/45/70/120 at x=270)"
               GATE_FAILS=$((GATE_FAILS+1)); return 1
             }
+            # **مسار الاختبار الآلي** (قرار الأب ٢٠/١٢): `am start` بـextras،
+            # مفيش سكيم ولا intent-filter. القائمة البيضاء في التطبيق:
+            # mushaf (صفحة ١–٦٠٤) وwird. ده بيخلّي اللقطات حتمية ومش بتتكسر
+            # مع أي تغيير تخطيط — بدل الدوس على الشيت وإحداثياته.
+            relaunch_to() {  # route [page]
+              local route="$1" page="${2:-0}"
+              adb shell am force-stop "$PKG" || true
+              sleep 2
+              if [ "$route" = "mushaf" ]; then
+                adb shell am start -n "$PKG/$ACT" --es nibras_route mushaf --ei nibras_page "$page" >/dev/null 2>&1 || true
+              else
+                adb shell am start -n "$PKG/$ACT" --es nibras_route "$route" >/dev/null 2>&1 || true
+              fi
+              for i in $(seq 1 15); do
+                sleep 4
+                if focus_ok; then echo "ROUTE $route/$page focused after $((i*4))s"; GATE_FOCUS=$((GATE_FOCUS+1)); return 0; fi
+              done
+              echo "::error::ROUTE $route/$page — التطبيق مش في الفورجراوند"
+              GATE_FAILS=$((GATE_FAILS+1)); return 1
+            }
             open_mushaf() {
               for x in 365 340 390 320; do
                 tapxy "$x" 880
@@ -2135,19 +2155,10 @@ jobs:
             tapxy 80 487
             sleep 10
             shot_paper shot-30-page604.png || true
-            # --- صفحة ٤٢: **من غير قص** (الصفحة كاملة وشريط الحالة ظاهر) عشان
-            # يبان هل «الجُزْءُ ٣» و«الحِزْبُ ٥» موجودين على أطراف الشريط ولا
-            # متغطّين بشريط الحالة. نفس مسار الانتقال بتاع ٦٠٤.
-            open_nav || true
+            # --- صفحة ٤٢ **حتمية** بمسار الاختبار الآلي (extras) — مفيش
+            # دوس على الشيت ولا إحداثيات. الصفحة رقمها في الـextras.
+            relaunch_to mushaf 42 || true
             sleep 8
-            tapxy 340 487
-            sleep 1
-            adb shell input keyevent 123 || true
-            for k in 1 2 3 4 5 6; do adb shell input keyevent 67 || true; done
-            adb shell input text "42" || true
-            sleep 1
-            tapxy 80 487
-            sleep 10
             shot_paper shot-32-page42.png || true
             # --- المزيد + عن التطبيق
             relaunch || true
@@ -2160,39 +2171,17 @@ jobs:
             sleep 8
             shot shot-29-about.png || true
             # --- **سطر «ضبط التاريخ الهجري» من التطبيق الحقيقي** (قرار الأب
-            # ٢:٣: لقطة من المحاكي مش رندر تست — الرندر بيرسم مربعات في الـCI).
-            # الخطوات بالترتيب وكل واحدة بتتحقق: إقلاع ← دخول كضيف ← الرئيسية
-            # (كارت الصلاة) ← تمرير لشبكة الأبواب ← صورة الشبكة ← دوس على
-            # بلاطة «الورد» ← صورة. الإحداثي `WIRD_XY` بيتعلّم من صورة الشبكة.
-            relaunch || true
-            HOME_OK=no
-            for attempt in 1 2 3 4 5; do
-              tapxy 270 846 || true     # «دخول كضيف»
-              sleep 6
-              if home_ok; then HOME_OK=yes; break; fi
-            done
-            if [ "$HOME_OK" != "yes" ]; then
-              echo "::error::HOME — التطبيق واقف على بوابة الدخول مش على الرئيسية"
-              GATE_FAILS=$((GATE_FAILS+1))
-            fi
-            adb shell input swipe 270 700 270 300 350 || true
-            sleep 3
-            adb shell input swipe 270 700 270 300 350 || true
-            sleep 4
-            shot shot-40-home-grid.png || true
-            BEFORE=$(md5of shot-40-home-grid.png 2>/dev/null || echo none)
-            # إحداثي بلاطة «الورد» — بيتحدّث من صورة shot-40-home-grid.png
-            WIRD_XY="${WIRD_XY:-270 520}"
-            echo "WIRD tap at $WIRD_XY"
-            tapxy $WIRD_XY || true
+            # ٢:٣: لقطة من المحاكي مش رندر تست). بمسار الاختبار الآلي:
+            # `nibras_route wird` بيفتح شاشة الورد مباشرة — مفيش تمرير ولا
+            # إحداثي بلاطة، فمش بتتكسر مع تغيير التخطيط.
+            relaunch_to wird || true
             sleep 8
             shot shot-41-wird.png || true
-            AFTER=$(md5of shot-41-wird.png 2>/dev/null || echo none)
-            if [ "$AFTER" = "$BEFORE" ]; then
-              echo "::error::WIRD — الشاشة ماتغيّرتش بعد دوسة $WIRD_XY (البلاطة مش هناك)"
+            if [ ! -s shot-41-wird.png ]; then
+              echo "::error::WIRD — اللقطة مش موجودة"
               GATE_FAILS=$((GATE_FAILS+1))
             else
-              echo "WIRD screen captured (md5 ${BEFORE:0:8}->${AFTER:0:8})"
+              echo "WIRD screen captured ($(stat -c%s shot-41-wird.png) bytes)"
             fi
             adb shell pidof "$PKG" > pid-after-shots.txt || true
             ls -l shot-2*.png || true
