@@ -1320,6 +1320,20 @@ jobs:
             exit 1
           fi
 
+      # ─────────── رقم واحد للتست مش للصورة: تست التظليل لوحده ───────────
+      # الأب: «أي رقم في تقرير يتقرى من البيانات مش من الصورة». التست ده
+      # بيطبع `RIGHT_INVARIANT drawn=… frame_minus_pad=… diff=…`، ولازم
+      # يبان في اللوج مش في كلامي. `|| true` مقصودة: الفشل بيتقاس في بوابة
+      # التست (build-apk)، والستيب دي للقراءة.
+      - name: تست التظليل — الثابت والرقم من اللوج
+        if: always()
+        timeout-minutes: 15
+        working-directory: src
+        run: |
+          set -uo pipefail
+          flutter test test/mushaf_audio_test.dart --reporter expanded 2>&1 | tee ../mushaf-unit.log || true
+          grep -E 'RIGHT_INVARIANT|Some tests failed|All tests passed|expected:|actual:' ../mushaf-unit.log | head -20 || true
+
       - name: integration_test — البوابة (دوس بالنص من جوه Flutter)
         working-directory: src
         timeout-minutes: 35
@@ -1347,6 +1361,32 @@ jobs:
           RC=${PIPESTATUS[0]}
           grep -E 'GATE_IT ' ../gate.log || true
           exit "$RC"
+
+      # ─────────── لقطتين الأب: صفحة ٤٢ والورد — من جوه التطبيق ───────────
+      # **القاعدة (الأب): أي خطوة لازم تفشل لو مخرجها ناقص أو صفر بايت.**
+      # التست بيكتب اللقطتين في `Directory.systemTemp` (= `code_cache`)،
+      # والملف بيتسحب بـ`run-as` قبل ما التطبيق يتقفل.
+      - name: لقطة صفحة ٤٢ ولقطة الورد من جوه التست
+        if: always()
+        timeout-minutes: 10
+        run: |
+          set -uo pipefail
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
+          grep -hE 'GATE_IT (10-page42|11-wird|shot=)' gate.log src/gate.log 2>/dev/null || true
+          bad=""
+          for n in page42 wird; do
+            adb shell run-as com.tibyan.app cat "code_cache/$n.png" > "$n.png" 2>/dev/null || true
+            sz=$(stat -c%s "$n.png" 2>/dev/null || echo 0)
+            magic=$(head -c 8 "$n.png" 2>/dev/null | od -An -tx1 | tr -d ' \n' || true)
+            echo "SHOT $n bytes=$sz magic=$magic"
+            if [ "$sz" -lt 1000 ] || [ "$magic" != "89504e470d0a1a0a" ]; then
+              echo "::error::لقطة $n ناقصة أو مش PNG (bytes=$sz magic=$magic)"
+              bad="$bad $n"
+            fi
+          done
+          if [ -n "$bad" ]; then exit 1; fi
+          echo "SHOT_OK page42+wird"
 
       - name: إثبات الإشعار في شريط الحالة
         if: always()
@@ -1566,32 +1606,6 @@ jobs:
           done
           [ "$BAD" -eq 0 ] || exit 1
 
-      # ─────────── لقطتين الأب: صفحة ٤٢ والورد — من جوه التطبيق ───────────
-      # **القاعدة (الأب): أي خطوة لازم تفشل لو مخرجها ناقص أو صفر بايت.**
-      # التست بيكتب اللقطتين في `Directory.systemTemp` (= `code_cache`)،
-      # والملف بيتسحب بـ`run-as` قبل ما التطبيق يتقفل.
-      - name: لقطة صفحة ٤٢ ولقطة الورد من جوه التست
-        if: always()
-        timeout-minutes: 10
-        run: |
-          set -uo pipefail
-          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
-          export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
-          grep -hE 'GATE_IT (10-page42|11-wird|shot=)' gate.log src/gate.log 2>/dev/null || true
-          bad=""
-          for n in page42 wird; do
-            adb shell run-as com.tibyan.app cat "code_cache/$n.png" > "$n.png" 2>/dev/null || true
-            sz=$(stat -c%s "$n.png" 2>/dev/null || echo 0)
-            magic=$(head -c 8 "$n.png" 2>/dev/null | od -An -tx1 | tr -d ' \n' || true)
-            echo "SHOT $n bytes=$sz magic=$magic"
-            if [ "$sz" -lt 1000 ] || [ "$magic" != "89504e470d0a1a0a" ]; then
-              echo "::error::لقطة $n ناقصة أو مش PNG (bytes=$sz magic=$magic)"
-              bad="$bad $n"
-            fi
-          done
-          if [ -n "$bad" ]; then exit 1; fi
-          echo "SHOT_OK page42+wird"
-
       - name: Upload the gate log
         if: always()
         timeout-minutes: 5
@@ -1600,6 +1614,7 @@ jobs:
           name: device-gate-log
           path: |
             gate.log
+            mushaf-unit.log
             mishkat.log
             probe_rizq.png
             probe_books.png
