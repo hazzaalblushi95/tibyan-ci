@@ -2000,6 +2000,18 @@ jobs:
             # الرن 50559369287 دوس على 320 (بين المشكاة والمصحف) وفضل على الرئيسية
             # ٦ لقطات — البوابة مسكتها. بنجرّب المراكز القريبة لحد ما **ورق**
             # يظهر على الشاشة، وإلا تفشل.
+            # **شيت الانتقال**: زراره في **الشريط العلوي** (y≈30 على 540×960)،
+            # مش عند ١٢٠. الرن 50564488362 دوس على ١٢٠ فمافتحش الشيت وخد
+            # صورة الصفحة نفسها. البوابة: الشيت مفتوح = مفيش ورق في النص.
+            open_nav() {
+              for y in 30 45 70 120; do
+                tapxy 270 "$y"
+                sleep 5
+                if ! paper_ok; then echo "NAV sheet opened (tap y=$y)"; return 0; fi
+              done
+              echo "::error::NAV sheet never opened (tried y=30/45/70/120 at x=270)"
+              GATE_FAILS=$((GATE_FAILS+1)); return 1
+            }
             open_mushaf() {
               for x in 365 340 390 320; do
                 tapxy "$x" 880
@@ -2030,7 +2042,7 @@ jobs:
             sleep 10
             open_mushaf || true
             sleep 14
-            tapxy 270 120
+            open_nav || true
             sleep 8
             shot shot-25-navsheet.png || true  # شيت سفلي: مش ورق مصحف
             tapxy 340 487
@@ -2046,7 +2058,7 @@ jobs:
             sleep 16
             shot_paper shot-27-highlight-page2.png || true
             # --- صفحة ٣ من شيت الانتقال
-            tapxy 270 120
+            open_nav || true
             sleep 8
             tapxy 340 487
             sleep 1
@@ -2090,7 +2102,7 @@ jobs:
             sleep 3
             shot_paper shot-31-page7.png || true
             # --- صفحة ٦٠٤ (آخر صفحة): شريحة «آية …» فوق
-            tapxy 270 120
+            open_nav || true
             sleep 8
             tapxy 340 487
             sleep 1
@@ -2104,7 +2116,7 @@ jobs:
             # --- صفحة ٤٢: **من غير قص** (الصفحة كاملة وشريط الحالة ظاهر) عشان
             # يبان هل «الجُزْءُ ٣» و«الحِزْبُ ٥» موجودين على أطراف الشريط ولا
             # متغطّين بشريط الحالة. نفس مسار الانتقال بتاع ٦٠٤.
-            tapxy 270 120
+            open_nav || true
             sleep 8
             tapxy 340 487
             sleep 1
