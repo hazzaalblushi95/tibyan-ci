@@ -2040,6 +2040,21 @@ jobs:
             open_mushaf || true
             sleep 14
             shot_paper shot-22-page1.png || true
+            # --- **تظليل آية على ص١** (طلب الأب ٢٠/١٢): ضغطتين على سطر =
+            # تحديد، والتظليل بيتحسب من `MushafPageTransform` جوّه نفس الـ
+            # FittedBox. البوابة: اللقطة لازم **تختلف** عن الصفحة العادية،
+            # وإلا يبقى مفيش تظليل ومفيش دليل.
+            BEFORE_SEL=$(md5of shot-22-page1.png 2>/dev/null || echo none)
+            adb shell /data/local/tmp/dtap.sh 270 300 || true
+            sleep 5
+            shot shot-42-page1-selected.png || true
+            SEL=$(md5of shot-42-page1-selected.png 2>/dev/null || echo none)
+            if [ "$SEL" = "$BEFORE_SEL" ]; then
+              echo "::error::HIGHLIGHT — اللقطة زي الصفحة العادية: مفيش تظليل اتحدد"
+              GATE_FAILS=$((GATE_FAILS+1))
+            else
+              echo "HIGHLIGHT selected (md5 ${BEFORE_SEL:0:8}->${SEL:0:8})"
+            fi
             tap_text "تشغيل" "استمع" "سماع" "play" || true
             sleep 16
             shot_paper shot-26-highlight-page1.png || true
