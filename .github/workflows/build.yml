@@ -1663,6 +1663,45 @@ jobs:
           done
           [ "$BAD" -eq 0 ] || exit 1
 
+      - name: القارئ — PDF محلي من صفحتين · فتح · تنقّل · رجوع لنفس الصفحة
+        if: always()
+        timeout-minutes: 25
+        working-directory: src
+        run: |
+          set -uo pipefail
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
+          adb shell wm size 1080x2400 || true
+          adb shell wm density 480 || true
+          rm -f ../reader.log ../reader_page.png
+          ( timeout 1200 flutter test integration_test/reader_test.dart -d emulator-5554 --reporter expanded > ../reader.log 2>&1 ) &
+          # اللقطة وقت ما الصفحة معروضة فعلًا: نستنى سطر READER_HOLD start.
+          for i in $(seq 1 600); do
+            if grep -q "READER_HOLD start" ../reader.log 2>/dev/null; then
+              sleep 1
+              adb exec-out screencap -p > ../reader_page.png || true
+              break
+            fi
+            sleep 1
+          done
+          grep -E "READER_" ../reader.log | head -10 || true
+          [ -s ../reader.log ] || { echo "::error::لوج القارئ فاضي — التست ما اشتغلش"; exit 1; }
+          if grep -qE "\[E\]|Failed to load|Error: " ../reader.log; then
+            echo "::error::تست القارئ ماشتغلش (خطأ كومبايل/تحميل)"
+            grep -E "\[E\]|Error: " ../reader.log | head -10
+            exit 1
+          fi
+          grep -qE "READER_OPEN .*pages=[0-9]+ rendered=yes" ../reader.log || { echo "::error::مفيش READER_OPEN pages=N rendered=yes"; exit 1; }
+          PG=$(grep -oE "READER_OPEN .*pages=[0-9]+" ../reader.log | grep -oE "pages=[0-9]+" | head -1 | cut -d= -f2)
+          [ "${PG:-0}" -gt 0 ] || { echo "::error::عدد صفحات الملف صفر"; exit 1; }
+          RS=$(grep -oE "READER_RESUME page=[0-9]+" ../reader.log | head -1 | cut -d= -f2)
+          [ "${RS:-0}" -gt 1 ] || { echo "::error::READER_RESUME مش أكبر من ١ (page=${RS:-none})"; exit 1; }
+          SZ=$(stat -c%s ../reader_page.png 2>/dev/null || echo 0)
+          MAGIC=$(head -c 8 ../reader_page.png 2>/dev/null | od -An -tx1 | tr -d ' \n' || true)
+          echo "READER_SHOT bytes=$SZ magic=$MAGIC"
+          { [ "$SZ" -gt 10000 ] && [ "$MAGIC" = "89504e470d0a1a0a" ]; } || { echo "::error::لقطة القارئ ناقصة أو مش PNG (bytes=$SZ magic=$MAGIC)"; exit 1; }
+          echo "READER_OK pages=$PG resume=$RS"
+
       - name: Upload the gate log
         if: always()
         timeout-minutes: 5
@@ -1686,6 +1725,8 @@ jobs:
             res.txt
             notif.log
             notif_shade.png
+            reader.log
+            reader_page.png
             audit.log
             shot_*.png
           if-no-files-found: ignore
