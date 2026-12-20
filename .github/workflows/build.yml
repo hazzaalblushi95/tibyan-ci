@@ -1706,6 +1706,7 @@ jobs:
             [ "$shot" = 1 ] || { echo "::error::مفيش نافذة لقطة للطور $phase"; exit 1; }
           done
           grep -E "READER_" ../reader.log | head -20 || true
+          echo "CHECK reader.log bytes=$(stat -c%s ../reader.log 2>/dev/null || echo 0)"
           [ -s ../reader.log ] || { echo "::error::لوج القارئ فاضي — التست ما اشتغلش"; exit 1; }
           if grep -qE "\[E\]|Failed to load|Error: " ../reader.log; then
             echo "::error::تست القارئ ماشتغلش (خطأ كومبايل/تحميل)"
