@@ -1682,7 +1682,7 @@ jobs:
           rm -f ../reader.log ../reader_open.png ../reader_jump.png ../reader_zoom.png ../reader_missing.png ../reader_unsupported.png
           ( timeout 1500 flutter test integration_test/reader_test.dart -d emulator-5554 --reporter expanded > ../reader.log 2>&1 ) &
           # لقطة لكل طور: بنستنى سطر READER_SHOT_READY <phase> ونصور ساعتها.
-          for phase in open jump zoom missing unsupported; do
+          for phase in open jump zoom missing unsupported resume; do
             shot=0
             for i in $(seq 1 400); do
               if grep -q "READER_SHOT_READY $phase" ../reader.log 2>/dev/null; then
@@ -1732,7 +1732,7 @@ jobs:
           [ "${RS:-0}" -gt 1 ] || { echo "::error::READER_RESUME مش أكبر من ١ (page=${RS:-none})"; exit 1; }
           # التكبير لازم يبان في الصورة: لقطة التكبير مختلفة عن اللي قبلها.
           cmp -s ../reader_jump.png ../reader_zoom.png && { echo "::error::التكبير ما غيّرش الصورة — نفس البايتات"; exit 1; }
-          for phase in open jump zoom missing unsupported; do
+          for phase in open jump zoom missing unsupported resume; do
             f="../reader_$phase.png"
             SZ=$(stat -c%s "$f" 2>/dev/null || echo 0)
             MAGIC=$(head -c 8 "$f" 2>/dev/null | od -An -tx1 | tr -d ' \n' || true)
@@ -1742,7 +1742,7 @@ jobs:
           echo "READER_OK pages=$PG resume=$RS"
           # **بوابة بكسلات**: اللقطة الصحيحة PNG مش كفاية — لازم الصفحة تكون
           # مرسومة. حد أدنى (فاضية) وحد أقصى (مش صفحة) + مقارنة open/jump.
-          python3 tools/reader_shot_gate.py reader_open reader_jump reader_zoom reader_missing reader_unsupported
+          python3 tools/reader_shot_gate.py reader_open reader_jump reader_zoom reader_missing reader_unsupported reader_resume
 
       - name: Upload the gate log
         if: always()
@@ -1773,6 +1773,7 @@ jobs:
             reader_zoom.png
             reader_missing.png
             reader_unsupported.png
+            reader_resume.png
             audit.log
             shot_*.png
           if-no-files-found: ignore

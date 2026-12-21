@@ -89,6 +89,30 @@ def ink_ratio(path):
     return 100.0 * ink / total, total
 
 
+def color_share(path):
+    """نصيب الأحمر والأزرق من البكسلات الملوّنة جوه مستطيل الصفحة.
+
+    صفحة ١ في ملف الاختبار أحمر وصفحة ٢ أزرق — فالمحتوى بيتأكد باللون مش
+    بالعدّاد. (العدّاد ممكن يقول ٢ والصفحة فاضية أو صفحة ١.)
+    """
+    w, h, ch, px = read_png(path)
+    x0, x1 = int(w * 0.10), int(w * 0.90)
+    y0, y1 = int(h * 0.15), int(h * 0.80)
+    red = blue = 0
+    for y in range(y0, y1, 3):
+        row = y * w * ch
+        for x in range(x0, x1, 3):
+            i = row + x * ch
+            r, g, b = px[i], px[i + 1], px[i + 2]
+            if r > 130 and g < 110 and b < 110:
+                red += 1
+            elif b > 130 and r < 110:
+                blue += 1
+    tot = red + blue
+    return (100.0 * red / tot if tot else 0.0,
+            100.0 * blue / tot if tot else 0.0, tot)
+
+
 def diff_ratio(a, b):
     """نسبة البكسلات المختلفة بين لقطتين (بعد ما نوحّد المقاس)."""
     wa, ha, ca, pa = read_png(a)
@@ -108,6 +132,9 @@ def diff_ratio(a, b):
                 diff += 1
             total += 1
     return (100.0 * diff / total) if total else 0.0
+
+
+EXPECT = {'reader_open': 'red', 'reader_jump': 'blue', 'reader_resume': 'blue'}
 
 
 def main():
@@ -131,6 +158,20 @@ def main():
     # في السكربت مش مضمون. مقياس مش متحقق في بوابة أسوأ من مقياس مش موجود —
     # لحد ما يتحقق، الحكم من نسبة الحبر (اتأكدت: فاضية 0.00% · صفحة 3.76% ·
     # مكبّرة 6.48% · شاشة رسالة 0.83-0.98%).
+    # **المحتوى مش العدّاد**: صفحة ١ حمراء وصفحة ٢ زرقاء في ملف الاختبار.
+    for ph, want in EXPECT.items():
+        r, b, tot = color_share('%s.png' % ph)
+        print('COLOR %s red=%.1f%% blue=%.1f%% (colored=%d)' % (ph, r, b, tot))
+        if tot < 500:
+            print('::error::لقطة %s مفيهاش لون كفاية (%d بكسل) — المحتوى مش '
+                  'مرسوم' % (ph, tot))
+            bad += 1
+            continue
+        got = 'red' if r >= b else 'blue'
+        if got != want:
+            print('::error::لقطة %s المفروض محتواها %s وطلع %s (red=%.1f%% '
+                  'blue=%.1f%%) — الصفحة الغلط' % (ph, want, got, r, b))
+            bad += 1
     if bad:
         print('::error::بوابة بكسلات القارئ: %d مخالفة' % bad)
         return 1
