@@ -1735,7 +1735,10 @@ jobs:
           [ -n "$PID1" ] || { echo "::error::مفيش PID للتطبيق في التشغيل الأول"; exit 1; }
           adb shell am force-stop com.tibyan.app || true
           sleep 3
-          GONE=$(adb shell pidof com.tibyan.app 2>/dev/null | tr -d '\r')
+          # `pidof` بيرجع 1 لما مفيش عملية، وGitHub Actions بيشغّل بـ`bash -e`
+          # ⇒ الإسناد الفاشل بيوقف السكربت **من غير أي رسالة**. ده اللي قتل
+          # خطوة القارئ في رن 50745418931 بعد `READER_PID before` مباشرة.
+          GONE=$(adb shell pidof com.tibyan.app 2>/dev/null | tr -d '\r' || true)
           echo "READER_FORCESTOP ok gone=$([ -z "$GONE" ] && echo yes || echo no)"
           [ -z "$GONE" ] || { echo "::error::التطبيق لسه شغّال بعد force-stop ($GONE)"; exit 1; }
           ( timeout 900 flutter test integration_test/reader_resume_test.dart -d emulator-5554 --reporter expanded > ../reader_resume.log 2>&1 ) &
@@ -1756,7 +1759,7 @@ jobs:
             sleep 1
           done
           [ "$shotr" = 1 ] || { echo "::error::مفيش نافذة لقطة للرجوع"; exit 1; }
-          PID2=$(adb shell pidof com.tibyan.app 2>/dev/null | tr -d '\r')
+          PID2=$(adb shell pidof com.tibyan.app 2>/dev/null | tr -d '\r' || true)
           echo "READER_PID after=${PID2:-none}"
           wait || true
           [ -n "$PID2" ] || { echo "::error::التطبيق مش شغّال بعد التشغيل التاني"; exit 1; }
@@ -2554,7 +2557,7 @@ jobs:
           set -uo pipefail
           PKG=$(adb shell pm list packages | grep -iE 'tibyan|nebras' | head -1 | cut -d: -f2 | tr -d '\r')
           echo "PREFS package=$PKG"
-          OUT=$(adb shell run-as "$PKG" cat shared_prefs/FlutterSharedPreferences.xml 2>&1 | tr -d '\r' | head -40)
+          OUT=$(adb shell run-as "$PKG" cat shared_prefs/FlutterSharedPreferences.xml 2>&1 | tr -d '\r' | head -40 || true)
           echo "PREFS-BEGIN"
           echo "$OUT"
           echo "PREFS-END"
