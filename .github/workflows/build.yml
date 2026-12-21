@@ -2672,8 +2672,10 @@ jobs:
         timeout-minutes: 5
         run: |
           set -uo pipefail
-          PKG=$(adb shell pm list packages | grep -iE 'tibyan|nebras' | head -1 | cut -d: -f2 | tr -d '\r')
-          echo "PREFS package=$PKG"
+          # grep بيرجع 1 لو مفيش تطابق، وpipefail + -e بيوقفوا الخطوة من غير
+          # رسالة (رن 50888604783: «حالة الدخول على القرص» فشلت بلا سبب).
+          PKG=$(adb shell pm list packages | grep -iE 'tibyan|nebras' | head -1 | cut -d: -f2 | tr -d '\r' || true)
+          echo "PREFS package=${PKG:-none}"
           OUT=$(adb shell run-as "$PKG" cat shared_prefs/FlutterSharedPreferences.xml 2>&1 | tr -d '\r' | head -40 || true)
           echo "PREFS-BEGIN"
           echo "$OUT"
