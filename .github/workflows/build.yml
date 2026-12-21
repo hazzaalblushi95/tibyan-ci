@@ -1789,6 +1789,14 @@ jobs:
           done
           adb logcat -d 2>/dev/null | grep -E 'ITEST_ROUTE|READER_RESUME|ITEST' > ../reader_resume.log || true
           sleep 4
+          # تلات تشخيصات بتفصل الأسباب: التطبيق مش على الشاشة ≠ الالتقاط مش
+          # شغال ≠ الإكسترا مابيوصلش. من غيرهم «لوج فاضي» سبب غامض.
+          TOP=$(adb shell dumpsys activity activities 2>/dev/null | grep -m1 -E 'mResumedActivity|topResumedActivity' | tr -d '\r')
+          echo "READER_TOP_ACTIVITY=${TOP:-none}"
+          APPPID=$(adb shell pidof com.tibyan.app 2>/dev/null | tr -d '\r' || true)
+          echo "READER_PROC_ALIVE=${APPPID:-none}"
+          LOGCNT=$(adb logcat -d 2>/dev/null | grep -c " ${APPPID:-99999999} " || true)
+          echo "READER_LOG_LINES=${LOGCNT:-0}"
           adb shell cmd statusbar collapse || true
           FR=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus || true)
           echo "READER_FOCUS resume $FR"
