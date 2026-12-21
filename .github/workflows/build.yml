@@ -1789,8 +1789,10 @@ jobs:
           # الحل: نبني نسخة debug نقطة دخولها التطبيق بنفس الـdart-define،
           # ونركّبها بـinstall -r فوق التست — نفس الباكدج ونفس التوقيع،
           # فالبيانات (وآخر صفحة) بتفضل مكانها.
-          ( cd src && timeout 900 flutter build apk --debug --dart-define=ITEST_HOOK=true > ../app-debug-build.log 2>&1 ) || true
-          APPAPK=src/build/app/outputs/flutter-apk/app-debug.apk
+          # مفيش cd src: الخطوة شغّالة جوّه src أصلًا (رن 50858066537:
+          # cd: src: No such file or directory). المسارات نسبةً للجوّه ده.
+          ( timeout 900 flutter build apk --debug --dart-define=ITEST_HOOK=true > ../app-debug-build.log 2>&1 ) || true
+          APPAPK=build/app/outputs/flutter-apk/app-debug.apk
           echo "READER_APP_APK $([ -f "$APPAPK" ] && echo present || echo missing) bytes=$([ -f "$APPAPK" ] && stat -c%s "$APPAPK" || echo 0)"
           [ -f "$APPAPK" ] || { echo "::error::مفيش app-debug.apk بنقطة دخول التطبيق"; tail -20 ../app-debug-build.log || true; exit 1; }
           adb install -r "$APPAPK" > ../app-debug-install.log 2>&1 || true
