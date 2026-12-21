@@ -1767,8 +1767,16 @@ jobs:
           # تركيب الـAPK وده بيمسح بيانات التطبيق (رن 50783026736:
           # READER_RESUME_KEYS [])، فالرجوع كان مستحيل يتقاس.
           adb logcat -c || true
-          ACT=$(adb shell cmd package resolve-activity --brief com.tibyan.app | tail -1 | tr -d '\r')
-          echo "READER_ACTIVITY $ACT"
+          echo "READER_PKG path=$(adb shell pm path com.tibyan.app 2>/dev/null | tr -d '\r')"
+          ACT=$(adb shell cmd package resolve-activity --brief com.tibyan.app 2>/dev/null | tail -1 | tr -d '\r')
+          # **resolve-activity بيرجّع «No activity found»** للباكدج ده (رن
+          # 50809416775)، فبنقع على الكومبوننت الصريح اللي ظاهر في READER_FOCUS:
+          # com.tibyan.app/com.nibras.nibras.MainActivity.
+          case "$ACT" in
+            */*) echo "READER_ACTIVITY resolved $ACT" ;;
+            *) ACT="com.tibyan.app/com.nibras.nibras.MainActivity"
+               echo "READER_ACTIVITY fallback $ACT" ;;
+          esac
           : > ../reader_resume.log
           adb shell am start -W -n "$ACT" -e route /itest/reader >/dev/null 2>&1 || true
           shotr=0
