@@ -1730,6 +1730,10 @@ jobs:
           echo "READER_PERSIST page=$RS"
 
           # ─── **الرجوع الحقيقي: تشغيل تاني** ───
+          # **حالة الـprefs على القرص** قبل القفل: هل الصفحة ٣ اتكتبت فعلًا؟
+          echo "READER_PREFS-BEFORE"
+          adb shell run-as com.tibyan.app ls -R /data/data/com.tibyan.app/shared_prefs /data/data/com.tibyan.app/files 2>&1 | head -25 || true
+          adb shell run-as com.tibyan.app cat /data/data/com.tibyan.app/shared_prefs/FlutterSharedPreferences.xml 2>&1 | head -25 || true
           PID1=$(head -1 ../pid-a.txt 2>/dev/null | tr -d '\r')
           echo "READER_PID before=${PID1:-none}"
           [ -n "$PID1" ] || { echo "::error::مفيش PID للتطبيق في التشغيل الأول"; exit 1; }
@@ -1765,6 +1769,9 @@ jobs:
           [ -n "$PID2" ] || { echo "::error::التطبيق مش شغّال بعد التشغيل التاني"; exit 1; }
           [ "$PID1" != "$PID2" ] || { echo "::error::نفس الـPID ($PID1) قبل وبعد — التطبيق مااتقفلش واتفتحش"; exit 1; }
           echo "READER_RESTART pid_before=$PID1 pid_after=$PID2 ok"
+          echo "READER_PREFS-AFTER"
+          adb shell run-as com.tibyan.app ls -R /data/data/com.tibyan.app/shared_prefs /data/data/com.tibyan.app/files 2>&1 | head -25 || true
+          adb shell run-as com.tibyan.app cat /data/data/com.tibyan.app/shared_prefs/FlutterSharedPreferences.xml 2>&1 | head -25 || true
           grep -E "READER_" ../reader_resume.log | head -10 || true
           [ -s ../reader_resume.log ] || { echo "::error::لوج الرجوع فاضي"; exit 1; }
           if grep -qE "\[E\]|Failed to load|Error: " ../reader_resume.log; then
@@ -2540,13 +2547,33 @@ jobs:
         # رن 50734527428: `shot-32-page42` = `shot-28-more` = `shot-29-about`
         # (md5 3485d1c9…) و`shot-40-home-grid` = `shot-41-wird` (056eaf71…).
         # شاشات مختلفة بنفس الملف = اللقطة اتاخدت قبل ما الشاشة تتغيّر.
-        # `GATE_UNIQUE` جوه خطوة الـsmoke عدّت لأنها كانت بتقارن ٨ لقطات مش ١٩.
+        # **bash خالص مش سكربت من ريبو الـCI**: خطوة الـsmoke مابتشوفش `tools/`
+        # بتاع ريبو الـCI (رن 50755804584: can't open file tools/smoke_shot_diff.py).
         if: always()
         timeout-minutes: 5
         run: |
           set -uo pipefail
-          ls -l shot-*.png 2>/dev/null | head -25 || true
-          python3 "$GITHUB_WORKSPACE/tools/smoke_shot_diff.py" shot-*.png
+          shopt -s nullglob
+          files=(shot-*.png)
+          [ "${#files[@]}" -gt 0 ] || { echo "::error::مفيش لقطات للفحص (0 ملف)"; exit 1; }
+          declare -A seen
+          bad=0
+          for f in "${files[@]}"; do
+            [ -s "$f" ] || { echo "::error::لقطة صفر بايت: $f"; bad=$((bad+1)); continue; }
+            h=$(md5sum "$f" | awk '{print $1}')
+            prev="${seen[$h]:-}"
+            if [ -z "$prev" ]; then seen[$h]="$f"; continue; fi
+            case "$prev|$f" in
+              shot-qibla-1.png\|shot-qibla-2.png|shot-qibla-2.png\|shot-qibla-1.png)
+                echo "SMOKE-DUP-ALLOWED $prev == $f (مقصود)";;
+              *)
+                echo "::error::لقطتين المفروض يختلفوا وطلعوا نفس البايتات: $prev == $f (md5=$h)"
+                bad=$((bad+1));;
+            esac
+          done
+          echo "SMOKE-DUP files=${#files[@]} unique=${#seen[@]} duplicates=$bad"
+          [ "$bad" -eq 0 ] || exit 1
+          echo "SMOKE-DUP OK"
 
       - name: حالة الدخول على القرص — هل الحالة محفوظة ولا لأ
         # الفرضية: التطبيق بيرجع لبوابة الدخول بعد إعادة الفتح لأن حالة الدخول
