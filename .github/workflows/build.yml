@@ -1781,6 +1781,20 @@ jobs:
                echo "READER_ACTIVITY fallback $ACT" ;;
           esac
           : > ../reader_resume.log
+          # **الـAPK اللي سابه flutter drive هو نسخة التست**: نقطة دخوله
+          # integration_test/reader_test.dart مش main() التطبيق. الدليل من
+          # logcat رن 50850185681:
+          #   I flutter : 00:00 +0: القارئ: فتح · قفز · …
+          # فإعادة تشغيله بتشغّل التست تاني، والهوك ما بيوصلش أبدًا.
+          # الحل: نبني نسخة debug نقطة دخولها التطبيق بنفس الـdart-define،
+          # ونركّبها بـinstall -r فوق التست — نفس الباكدج ونفس التوقيع،
+          # فالبيانات (وآخر صفحة) بتفضل مكانها.
+          ( cd src && timeout 900 flutter build apk --debug --dart-define=ITEST_HOOK=true > ../app-debug-build.log 2>&1 ) || true
+          APPAPK=src/build/app/outputs/flutter-apk/app-debug.apk
+          echo "READER_APP_APK $([ -f "$APPAPK" ] && echo present || echo missing) bytes=$([ -f "$APPAPK" ] && stat -c%s "$APPAPK" || echo 0)"
+          [ -f "$APPAPK" ] || { echo "::error::مفيش app-debug.apk بنقطة دخول التطبيق"; tail -20 ../app-debug-build.log || true; exit 1; }
+          adb install -r "$APPAPK" > ../app-debug-install.log 2>&1 || true
+          echo "READER_APP_INSTALL $(grep -m1 -oE 'Success|Failure.*' ../app-debug-install.log || echo unknown)"
           adb shell am start -W -n "$ACT" -e route /itest/reader >/dev/null 2>&1 || true
           shotr=0
           for i in $(seq 1 240); do
