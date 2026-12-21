@@ -1797,6 +1797,10 @@ jobs:
           echo "READER_PROC_ALIVE=${APPPID:-none}"
           LOGCNT=$(adb logcat -d 2>/dev/null | grep -c " ${APPPID:-99999999} " || true)
           echo "READER_LOG_LINES=${LOGCNT:-0}"
+          # سطور التطبيق كلها في الأرتيفاكت: لو «اللوج فاضي» تاني، الأرتيفاكت
+          # هو اللي يقول إيه اللي اتطبع فعلًا بدل التخمين.
+          adb logcat -d 2>/dev/null | grep " ${APPPID:-99999999} " > ../reader_app.logcat || true
+          echo "READER_APP_LOGCAT lines=$(wc -l < ../reader_app.logcat 2>/dev/null || echo 0)"
           adb shell cmd statusbar collapse || true
           FR=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus || true)
           echo "READER_FOCUS resume $FR"
@@ -1865,6 +1869,7 @@ jobs:
             notif_shade.png
             reader.log
             reader_resume.log
+            reader_app.logcat
             pid-a.txt
             reader_open.png
             reader_jump.png
