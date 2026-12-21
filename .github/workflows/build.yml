@@ -1807,6 +1807,16 @@ jobs:
           # شغال ≠ الإكسترا مابيوصلش. من غيرهم «لوج فاضي» سبب غامض.
           TOP=$(adb shell dumpsys activity activities 2>/dev/null | grep -m1 -E 'mResumedActivity|topResumedActivity' | tr -d '\r')
           echo "READER_TOP_ACTIVITY=${TOP:-none}"
+          # هوية الرن: أول سطر من التطبيق في logcat. لو طلع عنوان تست، يبقى
+          # ده رن تست مش رن تطبيق (رن 50850185681: الهوك عمره ما اشتغل لأن
+          # APK التست نقطة دخوله ملف التست). الحكم يتوقف هنا.
+          IDENT=$(adb logcat -d 2>/dev/null | grep -m1 'I flutter' | sed -E 's/^.*I flutter *: //' | tr -d '\r')
+          echo "READER_RUN_IDENTITY ${IDENT:-none}"
+          case "$IDENT" in
+            *"+0:"*|*"loading "*|*"integration_test"*)
+              echo "::error::ده رن تست مش رن تطبيق (أول سطر: ${IDENT})"
+              exit 1 ;;
+          esac
           APPPID=$(adb shell pidof com.tibyan.app 2>/dev/null | tr -d '\r' || true)
           echo "READER_PROC_ALIVE=${APPPID:-none}"
           LOGCNT=$(adb logcat -d 2>/dev/null | grep -c " ${APPPID:-99999999} " || true)
