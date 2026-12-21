@@ -1705,6 +1705,14 @@ jobs:
             done
             [ "$shot" = 1 ] || { echo "::error::مفيش نافذة لقطة للطور $phase"; exit 1; }
           done
+          # **استنى التست يخلص** قبل الفحوصات: آخر طور بيسيب نافذة لقطة،
+          # والفحوصات كانت بتقرا اللوج وهو لسه شغّال فماكانتش بتلاقي
+          # READER_RESUME (رن 50702372505: page=none).
+          for i in $(seq 1 240); do
+            grep -q "READER_RESUME page=" ../reader.log 2>/dev/null && break
+            sleep 1
+          done
+          wait || true
           grep -E "READER_" ../reader.log | head -20 || true
           echo "CHECK reader.log bytes=$(stat -c%s ../reader.log 2>/dev/null || echo 0)"
           [ -s ../reader.log ] || { echo "::error::لوج القارئ فاضي — التست ما اشتغلش"; exit 1; }
