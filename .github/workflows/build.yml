@@ -1679,10 +1679,10 @@ jobs:
           adb shell input keyevent 4 || true
           adb logcat -c || true
           sleep 1
-          rm -f ../reader.log ../reader_open.png ../reader_jump.png ../reader_zoom.png ../reader_missing.png ../reader_unsupported.png
+          rm -f ../reader.log ../reader_resume.log ../pid-a.txt ../reader_open.png ../reader_jump.png ../reader_zoom.png ../reader_missing.png ../reader_unsupported.png ../reader_resume.png
           ( timeout 1500 flutter test integration_test/reader_test.dart -d emulator-5554 --reporter expanded > ../reader.log 2>&1 ) &
           # لقطة لكل طور: بنستنى سطر READER_SHOT_READY <phase> ونصور ساعتها.
-          for phase in open jump zoom missing unsupported resume; do
+          for phase in open jump zoom missing unsupported; do
             shot=0
             for i in $(seq 1 400); do
               if grep -q "READER_SHOT_READY $phase" ../reader.log 2>/dev/null; then
@@ -1698,6 +1698,7 @@ jobs:
                     exit 1 ;;
                 esac
                 adb exec-out screencap -p > "../reader_$phase.png" || true
+                adb shell pidof com.tibyan.app 2>/dev/null | tr -d '\r' >> ../pid-a.txt || true
                 shot=1
                 break
               fi
@@ -1708,10 +1709,6 @@ jobs:
           # **استنى التست يخلص** قبل الفحوصات: آخر طور بيسيب نافذة لقطة،
           # والفحوصات كانت بتقرا اللوج وهو لسه شغّال فماكانتش بتلاقي
           # READER_RESUME (رن 50702372505: page=none).
-          for i in $(seq 1 240); do
-            grep -q "READER_RESUME page=" ../reader.log 2>/dev/null && break
-            sleep 1
-          done
           wait || true
           grep -E "READER_" ../reader.log | head -20 || true
           echo "CHECK reader.log bytes=$(stat -c%s ../reader.log 2>/dev/null || echo 0)"
@@ -1728,8 +1725,52 @@ jobs:
           grep -q "READER_ZOOM gesture=pinch" ../reader.log || { echo "::error::التكبير ما اتعملش"; exit 1; }
           grep -q "READER_MISSING shown=yes" ../reader.log || { echo "::error::ملف مش موجود ما قالش السبب"; exit 1; }
           grep -q "READER_UNSUPPORTED shown=yes" ../reader.log || { echo "::error::صيغة تالفة ما قالتش السبب"; exit 1; }
-          RS=$( (grep -oE "READER_RESUME page=[0-9]+" ../reader.log | head -1 | cut -d= -f2) || true )
-          [ "${RS:-0}" -gt 1 ] || { echo "::error::READER_RESUME مش أكبر من ١ (page=${RS:-none})"; exit 1; }
+          RS=$( (grep -oE "READER_PERSIST page=[0-9]+" ../reader.log | head -1 | cut -d= -f2) || true )
+          [ "${RS:-0}" = "3" ] || { echo "::error::التشغيل الأول ماسجّلش صفحة ٣ على القرص (page=${RS:-none})"; exit 1; }
+          echo "READER_PERSIST page=$RS"
+
+          # ─── **الرجوع الحقيقي: تشغيل تاني** ───
+          PID1=$(head -1 ../pid-a.txt 2>/dev/null | tr -d '\r')
+          echo "READER_PID before=${PID1:-none}"
+          [ -n "$PID1" ] || { echo "::error::مفيش PID للتطبيق في التشغيل الأول"; exit 1; }
+          adb shell am force-stop com.tibyan.app || true
+          sleep 3
+          GONE=$(adb shell pidof com.tibyan.app 2>/dev/null | tr -d '\r')
+          echo "READER_FORCESTOP ok gone=$([ -z "$GONE" ] && echo yes || echo no)"
+          [ -z "$GONE" ] || { echo "::error::التطبيق لسه شغّال بعد force-stop ($GONE)"; exit 1; }
+          ( timeout 900 flutter test integration_test/reader_resume_test.dart -d emulator-5554 --reporter expanded > ../reader_resume.log 2>&1 ) &
+          shotr=0
+          for i in $(seq 1 400); do
+            if grep -q "READER_SHOT_READY resume" ../reader_resume.log 2>/dev/null; then
+              adb shell cmd statusbar collapse || true
+              FR=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus || true)
+              echo "READER_FOCUS resume $FR"
+              case "$FR" in
+                *com.tibyan.app*) : ;;
+                *) echo "::error::التطبيق مش في المقدمة وقت لقطة الرجوع ($FR)"; exit 1 ;;
+              esac
+              adb exec-out screencap -p > ../reader_resume.png || true
+              shotr=1
+              break
+            fi
+            sleep 1
+          done
+          [ "$shotr" = 1 ] || { echo "::error::مفيش نافذة لقطة للرجوع"; exit 1; }
+          PID2=$(adb shell pidof com.tibyan.app 2>/dev/null | tr -d '\r')
+          echo "READER_PID after=${PID2:-none}"
+          wait || true
+          [ -n "$PID2" ] || { echo "::error::التطبيق مش شغّال بعد التشغيل التاني"; exit 1; }
+          [ "$PID1" != "$PID2" ] || { echo "::error::نفس الـPID ($PID1) قبل وبعد — التطبيق مااتقفلش واتفتحش"; exit 1; }
+          echo "READER_RESTART pid_before=$PID1 pid_after=$PID2 ok"
+          grep -E "READER_" ../reader_resume.log | head -10 || true
+          [ -s ../reader_resume.log ] || { echo "::error::لوج الرجوع فاضي"; exit 1; }
+          if grep -qE "\[E\]|Failed to load|Error: " ../reader_resume.log; then
+            echo "::error::تست الرجوع ماشتغلش (خطأ كومبايل/تحميل)"
+            grep -E "\[E\]|Error: " ../reader_resume.log | head -10
+            exit 1
+          fi
+          grep -q "READER_RESUME_DISK page=3" ../reader_resume.log || { echo "::error::القرص مافيهوش صفحة ٣ بعد إعادة التشغيل"; exit 1; }
+          grep -q "READER_RESUME page=3" ../reader_resume.log || { echo "::error::READER_RESUME مش صفحة ٣"; exit 1; }
           # التكبير لازم يبان في الصورة: لقطة التكبير مختلفة عن اللي قبلها.
           cmp -s ../reader_jump.png ../reader_zoom.png && { echo "::error::التكبير ما غيّرش الصورة — نفس البايتات"; exit 1; }
           for phase in open jump zoom missing unsupported resume; do
@@ -1769,6 +1810,8 @@ jobs:
             notif.log
             notif_shade.png
             reader.log
+            reader_resume.log
+            pid-a.txt
             reader_open.png
             reader_jump.png
             reader_zoom.png

@@ -11,6 +11,7 @@
   · ink > 60%   ⇒ اللقطة مش صفحة (شاشة خطأ/تشويش) ⇒ فشل.
   · |open - jump| < 3% ⇒ اللقطتين شبه متطابقتين ⇒ الصفحة مش مرسومة ⇒ فشل.
 """
+import os
 import sys
 import zlib
 import struct
@@ -98,7 +99,7 @@ def color_share(path):
     w, h, ch, px = read_png(path)
     x0, x1 = int(w * 0.10), int(w * 0.90)
     y0, y1 = int(h * 0.15), int(h * 0.80)
-    red = blue = 0
+    red = blue = green = 0
     for y in range(y0, y1, 3):
         row = y * w * ch
         for x in range(x0, x1, 3):
@@ -108,9 +109,12 @@ def color_share(path):
                 red += 1
             elif b > 130 and r < 110:
                 blue += 1
-    tot = red + blue
+            elif g > 110 and r < 110 and b < 110:
+                green += 1
+    tot = red + blue + green
     return (100.0 * red / tot if tot else 0.0,
-            100.0 * blue / tot if tot else 0.0, tot)
+            100.0 * blue / tot if tot else 0.0,
+            100.0 * green / tot if tot else 0.0, tot)
 
 
 def diff_ratio(a, b):
@@ -134,7 +138,8 @@ def diff_ratio(a, b):
     return (100.0 * diff / total) if total else 0.0
 
 
-EXPECT = {'reader_open': 'red', 'reader_jump': 'blue', 'reader_resume': 'blue'}
+# صفحة ١ حمراء · صفحة ٢ زرقاء · صفحة ٣ خضراء (الملف التجريبي ٣ صفحات).
+EXPECT = {'reader_open': 'red', 'reader_jump': 'blue', 'reader_resume': 'green'}
 
 
 def main():
@@ -159,18 +164,36 @@ def main():
     # لحد ما يتحقق، الحكم من نسبة الحبر (اتأكدت: فاضية 0.00% · صفحة 3.76% ·
     # مكبّرة 6.48% · شاشة رسالة 0.83-0.98%).
     # **المحتوى مش العدّاد**: صفحة ١ حمراء وصفحة ٢ زرقاء في ملف الاختبار.
+    # **لقطة الرجوع لازم تفرّق عن لقطة القفز.** مطابقة بايت = مش بتفرّق بين
+    # «اتقفل واتفتح ورجع» و«إحنا لسه مكانا» ⇒ فشل.
+    try:
+        if (os.path.exists('reader_jump.png') and
+                os.path.exists('reader_resume.png')):
+            with open('reader_jump.png', 'rb') as fj, \
+                    open('reader_resume.png', 'rb') as fr:
+                same = fj.read() == fr.read()
+            print('RESUME-DIFF identical=%s' % ('yes' if same else 'no'))
+            if same:
+                print('::error::لقطة الرجوع مطابقة بايت للقطة القفز — مش '
+                      'بتفرّق بين إعادة التشغيل وعدمها')
+                bad += 1
+    except OSError as e:
+        print('::error::مقارنة لقطتي القفز/الرجوع فشلت: %s' % e)
+        bad += 1
     for ph, want in EXPECT.items():
-        r, b, tot = color_share('%s.png' % ph)
-        print('COLOR %s red=%.1f%% blue=%.1f%% (colored=%d)' % (ph, r, b, tot))
+        r, b, g, tot = color_share('%s.png' % ph)
+        print('COLOR %s red=%.1f%% blue=%.1f%% green=%.1f%% (colored=%d)'
+              % (ph, r, b, g, tot))
         if tot < 500:
             print('::error::لقطة %s مفيهاش لون كفاية (%d بكسل) — المحتوى مش '
                   'مرسوم' % (ph, tot))
             bad += 1
             continue
-        got = 'red' if r >= b else 'blue'
+        got = max((('red', r), ('blue', b), ('green', g)), key=lambda t: t[1])[0]
         if got != want:
             print('::error::لقطة %s المفروض محتواها %s وطلع %s (red=%.1f%% '
-                  'blue=%.1f%%) — الصفحة الغلط' % (ph, want, got, r, b))
+                  'blue=%.1f%% green=%.1f%%) — الصفحة الغلط'
+                  % (ph, want, got, r, b, g))
             bad += 1
     if bad:
         print('::error::بوابة بكسلات القارئ: %d مخالفة' % bad)
