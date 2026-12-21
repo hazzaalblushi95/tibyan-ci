@@ -1784,10 +1784,10 @@ jobs:
           adb shell am start -W -n "$ACT" -e route /itest/reader >/dev/null 2>&1 || true
           shotr=0
           for i in $(seq 1 240); do
-            adb logcat -d 2>/dev/null | grep -q 'READER_RESUME_DISK page=' && break
+            adb logcat -d 2>/dev/null | grep -qE 'ITEST_ROUTE|READER_RESUME_DISK page=' && break
             sleep 1
           done
-          adb logcat -d 2>/dev/null | grep -E 'READER_RESUME' > ../reader_resume.log || true
+          adb logcat -d 2>/dev/null | grep -E 'ITEST_ROUTE|READER_RESUME|ITEST' > ../reader_resume.log || true
           sleep 4
           adb shell cmd statusbar collapse || true
           FR=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus || true)
