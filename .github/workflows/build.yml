@@ -740,6 +740,15 @@ jobs:
             raw=$(grep -c 'res/raw/azan' "$L" || true)
             manif=$(grep -c 'assets/data/mushaf_page_fit.json' "$L" || true)
             hadith=$(grep -cE 'assets/flutter_assets/assets/hadith/|nebras_tafsir_hadith_search/assets/' "$L" || true)
+            # **بيانات القراءات من جوه الـAPK نفسه** (مش من شجرة الريبو):
+            # عدد ملفات assets/data/qiraat/ ومجموع أحجامها المضغوطة.
+            qiraat_n=$(grep -c 'assets/flutter_assets/assets/data/qiraat/' "$L" || true)
+            qiraat_b=$(awk '/assets\/flutter_assets\/assets\/data\/qiraat\//{s+=$1} END{print s+0}' "$L")
+            echo "QIRAAT-APK $(basename "$APK") files=$qiraat_n bytes=$qiraat_b"
+            if [ "$qiraat_n" -lt 1 ] || [ "$qiraat_b" -lt 100000 ]; then
+              echo "::error::بيانات القراءات مش في الـAPK (files=$qiraat_n bytes=$qiraat_b)"
+              exit 1
+            fi
             BYTES=$(stat -c%s "$APK")
             echo "asset files: $total (mushaf-refs $mushaf / pages $pages / lines $lines / share-bg $sharebg / fonts $fonts / tafsir $tafsir / hadith-assets $hadith / res-raw-azan $raw / page-fit-manifest $manif)"
             if [ "$total" -lt 1000 ] || [ "$fonts" -lt 5 ] || [ "$tafsir" -lt 1 ]; then
