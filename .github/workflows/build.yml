@@ -1742,7 +1742,8 @@ jobs:
           echo "READER_OK pages=$PG resume=$RS"
           # **بوابة بكسلات**: اللقطة الصحيحة PNG مش كفاية — لازم الصفحة تكون
           # مرسومة. حد أدنى (فاضية) وحد أقصى (مش صفحة) + مقارنة open/jump.
-          python3 tools/reader_shot_gate.py reader_open reader_jump reader_zoom reader_missing reader_unsupported reader_resume
+          # السكربت في ريبو الـCI (مش في src)، واللقطات في جذر الـCI (مش في src).
+          ( cd .. && python3 "$GITHUB_WORKSPACE/tools/reader_shot_gate.py" reader_open reader_jump reader_zoom reader_missing reader_unsupported reader_resume )
 
       - name: Upload the gate log
         if: always()
