@@ -745,6 +745,15 @@ jobs:
             qiraat_n=$(grep -c 'assets/flutter_assets/assets/data/qiraat/' "$L" || true)
             qiraat_b=$(awk '/assets\/flutter_assets\/assets\/data\/qiraat\//{s+=$1} END{print s+0}' "$L")
             echo "QIRAAT-APK $(basename "$APK") files=$qiraat_n bytes=$qiraat_b"
+            # **هوك الاختبار لازم يكون مش موجود في الـrelease**: الفلاج
+            # ITEST_HOOK مايتنقلش في بناء الـrelease فالكود بيتشال من الـAOT.
+            # الفحص على الـAPK نفسه مش على الشجرة.
+            HOOK=$(unzip -p "$APK" lib/arm64-v8a/libapp.so 2>/dev/null | strings | grep -c '/itest/reader' || true)
+            echo "ITEST-HOOK-IN-RELEASE $(basename "$APK") hits=${HOOK:-0}"
+            if [ "${HOOK:-0}" -ne 0 ]; then
+              echo "::error::هوك الاختبار موجود في نسخة الـrelease ($HOOK مرة)"
+              exit 1
+            fi
             if [ "$qiraat_n" -lt 1 ] || [ "$qiraat_b" -lt 100000 ]; then
               echo "::error::بيانات القراءات مش في الـAPK (files=$qiraat_n bytes=$qiraat_b)"
               exit 1
@@ -1689,7 +1698,7 @@ jobs:
           adb logcat -c || true
           sleep 1
           rm -f ../reader.log ../reader_resume.log ../pid-a.txt ../reader_open.png ../reader_jump.png ../reader_zoom.png ../reader_missing.png ../reader_unsupported.png ../reader_resume.png
-          ( timeout 1500 flutter test integration_test/reader_test.dart -d emulator-5554 --reporter expanded > ../reader.log 2>&1 ) &
+          ( timeout 1500 flutter test integration_test/reader_test.dart -d emulator-5554 --dart-define=ITEST_HOOK=true --reporter expanded > ../reader.log 2>&1 ) &
           # لقطة لكل طور: بنستنى سطر READER_SHOT_READY <phase> ونصور ساعتها.
           for phase in open jump zoom missing unsupported; do
             shot=0
@@ -1754,23 +1763,29 @@ jobs:
           GONE=$(adb shell pidof com.tibyan.app 2>/dev/null | tr -d '\r' || true)
           echo "READER_FORCESTOP ok gone=$([ -z "$GONE" ] && echo yes || echo no)"
           [ -z "$GONE" ] || { echo "::error::التطبيق لسه شغّال بعد force-stop ($GONE)"; exit 1; }
-          ( timeout 900 flutter test integration_test/reader_resume_test.dart -d emulator-5554 --reporter expanded > ../reader_resume.log 2>&1 ) &
+          # **التشغيل التاني إطلاق عادي، مش flutter test.** flutter test بيعيد
+          # تركيب الـAPK وده بيمسح بيانات التطبيق (رن 50783026736:
+          # READER_RESUME_KEYS [])، فالرجوع كان مستحيل يتقاس.
+          adb logcat -c || true
+          ACT=$(adb shell cmd package resolve-activity --brief com.tibyan.app | tail -1 | tr -d '\r')
+          echo "READER_ACTIVITY $ACT"
+          : > ../reader_resume.log
+          adb shell am start -W -n "$ACT" -e route /itest/reader >/dev/null 2>&1 || true
           shotr=0
-          for i in $(seq 1 400); do
-            if grep -q "READER_SHOT_READY resume" ../reader_resume.log 2>/dev/null; then
-              adb shell cmd statusbar collapse || true
-              FR=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus || true)
-              echo "READER_FOCUS resume $FR"
-              case "$FR" in
-                *com.tibyan.app*) : ;;
-                *) echo "::error::التطبيق مش في المقدمة وقت لقطة الرجوع ($FR)"; exit 1 ;;
-              esac
-              adb exec-out screencap -p > ../reader_resume.png || true
-              shotr=1
-              break
-            fi
+          for i in $(seq 1 240); do
+            adb logcat -d 2>/dev/null | grep -q 'READER_RESUME_DISK page=' && break
             sleep 1
           done
+          adb logcat -d 2>/dev/null | grep -E 'READER_RESUME' > ../reader_resume.log || true
+          sleep 4
+          adb shell cmd statusbar collapse || true
+          FR=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus || true)
+          echo "READER_FOCUS resume $FR"
+          case "$FR" in
+            *com.tibyan.app*) shotr=1 ;;
+            *) echo "::error::التطبيق مش في المقدمة وقت لقطة الرجوع ($FR)" ;;
+          esac
+          adb exec-out screencap -p > ../reader_resume.png || true
           [ "$shotr" = 1 ] || { echo "::error::مفيش نافذة لقطة للرجوع"; exit 1; }
           PID2=$(adb shell pidof com.tibyan.app 2>/dev/null | tr -d '\r' || true)
           echo "READER_PID after=${PID2:-none}"
@@ -1788,6 +1803,7 @@ jobs:
             grep -E "\[E\]|Error: " ../reader_resume.log | head -10
             exit 1
           fi
+          grep -E "READER_" ../reader_resume.log | head -10 || true
           grep -q "READER_RESUME_DISK page=3" ../reader_resume.log || { echo "::error::القرص مافيهوش صفحة ٣ بعد إعادة التشغيل"; exit 1; }
           grep -q "READER_RESUME page=3" ../reader_resume.log || { echo "::error::READER_RESUME مش صفحة ٣"; exit 1; }
           # التكبير لازم يبان في الصورة: لقطة التكبير مختلفة عن اللي قبلها.
