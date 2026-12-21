@@ -1642,7 +1642,7 @@ jobs:
           for i in $(seq 1 900); do
             for n in rizq books qibla qibla_static; do
               if ! is_png "../probe_${n}.png" && grep -q "PROBE ready ${n} " ../mishkat.log 2>/dev/null; then
-                pp=$(grep "PROBE ready ${n} " ../mishkat.log | head -1 | sed -n 's/.*path=\([^ ]*\).*/\1/p')
+                pp=$(grep "PROBE ready ${n} " ../mishkat.log | head -1 | sed -n 's/.*path=\([^ ]*\).*/\1/p' || true)
                 if [ -n "$pp" ]; then
                   adb exec-out run-as com.tibyan.app cat "$pp" > "/tmp/probe_${n}.tmp" 2>/dev/null || true
                   if is_png "/tmp/probe_${n}.tmp"; then
@@ -1755,7 +1755,7 @@ jobs:
           echo "READER_PREFS-BEFORE"
           adb shell run-as com.tibyan.app ls -R /data/data/com.tibyan.app/shared_prefs /data/data/com.tibyan.app/files 2>&1 | head -25 || true
           adb shell run-as com.tibyan.app cat /data/data/com.tibyan.app/shared_prefs/FlutterSharedPreferences.xml 2>&1 | head -25 || true
-          PID1=$(head -1 ../pid-a.txt 2>/dev/null | tr -d '\r')
+          PID1=$(head -1 ../pid-a.txt 2>/dev/null | tr -d '\r' || true)
           echo "READER_PID before=${PID1:-none}"
           [ -n "$PID1" ] || { echo "::error::مفيش PID للتطبيق في التشغيل الأول"; exit 1; }
           adb shell am force-stop com.tibyan.app || true
@@ -1818,12 +1818,12 @@ jobs:
           sleep 4
           # تلات تشخيصات بتفصل الأسباب: التطبيق مش على الشاشة ≠ الالتقاط مش
           # شغال ≠ الإكسترا مابيوصلش. من غيرهم «لوج فاضي» سبب غامض.
-          TOP=$(adb shell dumpsys activity activities 2>/dev/null | grep -m1 -E 'mResumedActivity|topResumedActivity' | tr -d '\r')
+          TOP=$(adb shell dumpsys activity activities 2>/dev/null | grep -m1 -E 'mResumedActivity|topResumedActivity' | tr -d '\r' || true)
           echo "READER_TOP_ACTIVITY=${TOP:-none}"
           # هوية الرن: أول سطر من التطبيق في logcat. لو طلع عنوان تست، يبقى
           # ده رن تست مش رن تطبيق (رن 50850185681: الهوك عمره ما اشتغل لأن
           # APK التست نقطة دخوله ملف التست). الحكم يتوقف هنا.
-          IDENT=$(adb logcat -d 2>/dev/null | grep -m1 'I flutter' | sed -E 's/^.*I flutter *: //' | tr -d '\r')
+          IDENT=$(adb logcat -d 2>/dev/null | grep -m1 'I flutter' | sed -E 's/^.*I flutter *: //' | tr -d '\r' || true)
           echo "READER_RUN_IDENTITY ${IDENT:-none}"
           case "$IDENT" in
             *"+0:"*|*"loading "*|*"integration_test"*)
@@ -2700,7 +2700,7 @@ jobs:
           set -uo pipefail
           echo "NOT-A-GATE: هذه الخطوة لا تُحتسب كفحص (uiautomator لا يرى نصوص Flutter)"
           mkdir -p index-shots
-          PKG=$(adb shell pm list packages | grep -iE 'tibyan|nebras' | head -1 | cut -d: -f2 | tr -d '\r')
+          PKG=$(adb shell pm list packages | grep -iE 'tibyan|nebras' | head -1 | cut -d: -f2 | tr -d '\r' || true)
           echo "package: $PKG"
           test -n "$PKG" || { echo "::error::the app package is not installed"; exit 1; }
           ACT=$(adb shell cmd package resolve-activity --brief "$PKG" | tail -1 | tr -d '\r')
