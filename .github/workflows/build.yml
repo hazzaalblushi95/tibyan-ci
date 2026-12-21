@@ -1698,7 +1698,10 @@ jobs:
           adb logcat -c || true
           sleep 1
           rm -f ../reader.log ../reader_resume.log ../pid-a.txt ../reader_open.png ../reader_jump.png ../reader_zoom.png ../reader_missing.png ../reader_unsupported.png ../reader_resume.png
-          ( timeout 1500 flutter test integration_test/reader_test.dart -d emulator-5554 --dart-define=ITEST_HOOK=true --reporter expanded > ../reader.log 2>&1 ) &
+          # **flutter drive --keep-app-running** مش flutter test: الأخير بيعمل
+          # uninstall للتطبيق في الآخر (رن 50817777690: READER_PKG path= فاضي
+          # بعد التست)، فبيانات التطبيق بتتمسح ومفيش تشغيل تاني يقراها.
+          ( timeout 1500 flutter drive --driver=test_driver/integration_test.dart --target=integration_test/reader_test.dart -d emulator-5554 --dart-define=ITEST_HOOK=true --keep-app-running > ../reader.log 2>&1 ) &
           # لقطة لكل طور: بنستنى سطر READER_SHOT_READY <phase> ونصور ساعتها.
           for phase in open jump zoom missing unsupported; do
             shot=0
