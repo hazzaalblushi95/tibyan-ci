@@ -1740,6 +1740,9 @@ jobs:
             { [ "$SZ" -gt 10000 ] && [ "$MAGIC" = "89504e470d0a1a0a" ]; } || { echo "::error::لقطة $phase ناقصة أو مش PNG (bytes=$SZ magic=$MAGIC)"; exit 1; }
           done
           echo "READER_OK pages=$PG resume=$RS"
+          # **بوابة بكسلات**: اللقطة الصحيحة PNG مش كفاية — لازم الصفحة تكون
+          # مرسومة. حد أدنى (فاضية) وحد أقصى (مش صفحة) + مقارنة open/jump.
+          python3 tools/reader_shot_gate.py reader_open reader_jump reader_zoom reader_missing reader_unsupported
 
       - name: Upload the gate log
         if: always()
