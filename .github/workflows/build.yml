@@ -1791,12 +1791,23 @@ jobs:
           # فالبيانات (وآخر صفحة) بتفضل مكانها.
           # مفيش cd src: الخطوة شغّالة جوّه src أصلًا (رن 50858066537:
           # cd: src: No such file or directory). المسارات نسبةً للجوّه ده.
-          ( timeout 900 flutter build apk --debug --dart-define=ITEST_HOOK=true > ../app-debug-build.log 2>&1 ) || true
+          # ممنوع || true على خطوة إعداد: فشلها بيخلّي اللي بعدها يبان كأنه
+          # هو اللي فشل (رن 50858066537: cd src فشل، والخطأ ظهر «مفيش APK»).
+          if ! ( timeout 900 flutter build apk --debug --dart-define=ITEST_HOOK=true > ../app-debug-build.log 2>&1 ); then
+            RC=$?
+            echo "::error::APP-DEBUG-BUILD failed rc=$RC — آخر ٢٥ سطر:"
+            tail -25 ../app-debug-build.log || true
+            exit 1
+          fi
           APPAPK=build/app/outputs/flutter-apk/app-debug.apk
           echo "READER_APP_APK $([ -f "$APPAPK" ] && echo present || echo missing) bytes=$([ -f "$APPAPK" ] && stat -c%s "$APPAPK" || echo 0)"
           [ -f "$APPAPK" ] || { echo "::error::مفيش app-debug.apk بنقطة دخول التطبيق"; tail -20 ../app-debug-build.log || true; exit 1; }
-          adb install -r "$APPAPK" > ../app-debug-install.log 2>&1 || true
-          echo "READER_APP_INSTALL $(grep -m1 -oE 'Success|Failure.*' ../app-debug-install.log || echo unknown)"
+          if ! adb install -r "$APPAPK" > ../app-debug-install.log 2>&1; then
+            echo "::error::ADB-INSTALL failed — آخر ١٠ سطور:"
+            tail -10 ../app-debug-install.log || true
+            exit 1
+          fi
+          echo "READER_APP_INSTALL Success"
           adb shell am start -W -n "$ACT" -e route /itest/reader >/dev/null 2>&1 || true
           shotr=0
           for i in $(seq 1 240); do
