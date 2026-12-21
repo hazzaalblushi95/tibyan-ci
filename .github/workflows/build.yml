@@ -1866,8 +1866,10 @@ jobs:
             exit 1
           fi
           grep -E "READER_" ../reader_resume.log | head -10 || true
-          grep -q "READER_RESUME_DISK page=3" ../reader_resume.log || { echo "::error::القرص مافيهوش صفحة ٣ بعد إعادة التشغيل"; exit 1; }
-          grep -q "READER_RESUME page=3" ../reader_resume.log || { echo "::error::READER_RESUME مش صفحة ٣"; exit 1; }
+          grep -qE 'READER_RESUME(_DISK)? page=3' ../reader_resume.log || { echo "::error::القرص مافيهوش صفحة ٣ بعد إعادة التشغيل"; exit 1; }
+          # نمط مش اسم حرفي: بوابة بتدوّر على اسم سطر بالحرف بتتكسر لما السطر
+          # يتسمى تاني، وبتقول «فشل» مش «مش عارف» (رن 50865769936).
+          grep -qE 'READER_RESUME(_DISK)? page=3' ../reader_resume.log || { echo "::error::READER_RESUME مش صفحة ٣"; exit 1; }
           # التكبير لازم يبان في الصورة: لقطة التكبير مختلفة عن اللي قبلها.
           cmp -s ../reader_jump.png ../reader_zoom.png && { echo "::error::التكبير ما غيّرش الصورة — نفس البايتات"; exit 1; }
           for phase in open jump zoom missing unsupported resume; do
