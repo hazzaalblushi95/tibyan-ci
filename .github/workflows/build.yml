@@ -2387,15 +2387,21 @@ jobs:
                 "")  COMP="com.tibyan.app/com.nibras.nibras.MainActivity"
                      echo "RELAUNCH act-empty → $COMP" ;;
               esac
-              echo "RELAUNCH cmd: am start -W -n $COMP"
+              # **monkey الأول، am start fallback.** المكوّن اللي بيقلع التطبيق
+              # معرّف في الـmanifest، مش في اسم ملف حافظينه: الـapplicationId
+              # (com.tibyan.app) مختلف عن Kotlin package
+              # (com.nibras.nibras) — فأي إعادة تسمية بتكسر `am start -n`
+              # ومابتكسرش monkey.
+              echo "RELAUNCH cmd: monkey -p $PKG -c android.intent.category.LAUNCHER 1"
+              adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 2>&1 | tee -a route.log || true
+              sleep 8
+              if focus_ok; then echo "RELAUNCH focused via monkey"; GATE_FOCUS=$((GATE_FOCUS+1)); return 0; fi
+              echo "RELAUNCH fallback: am start -W -n $COMP"
               local OUT
               OUT=$(adb shell am start -W -n "$COMP" 2>&1 || true)
               echo "$OUT" | tee -a route.log
-              case "$OUT" in
-                *Error*|*"No activity found"*|*"does not exist"*)
-                  echo "RELAUNCH fallback: monkey"
-                  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 2>&1 | tee -a route.log || true ;;
-              esac
+              # **TotalTime** بيفرّق «قلع بطيء» عن «واقف».
+              echo "RELAUNCH TotalTime=$(echo "$OUT" | grep -m1 TotalTime | tr -d '\r' || echo none)"
               for i in $(seq 1 15); do
                 sleep 4
                 echo "RELAUNCH try=$i pid=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' || true) focus=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -d '\r' || true)"
