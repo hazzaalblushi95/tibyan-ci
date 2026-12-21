@@ -2376,14 +2376,32 @@ jobs:
             # = false` في الـrelease يعني R8 مش هيشيل السلاسل من الـDEX. رجعنا
             # للتنقل العادي، وأي شاشة مش بنوصلها بتفشل بصوت عالي مش بتتصوّر غلط.
             relaunch_to() {  # [route] [page] — بيتجاهل الباراميترز ويقلع عادي
+              # **مفيش إعادة تشغيل بلا تشخيص**: الأمر بالظبط، ناتج am start،
+              # الـpid، والفوكس بعد كل محاولة. رن 50888604783 سجّل «مش في
+              # الفورجراوند» من غير ما يقول إحنا بعتنا إيه ولا التطبيق رد بإيه.
               adb shell am force-stop "$PKG" || true
               sleep 2
-              adb shell am start -W -n "$PKG/$ACT" 2>&1 | tee -a route.log || true
+              local COMP="$PKG/$ACT"
+              case "$ACT" in
+                */*) COMP="$ACT" ;;
+                "")  COMP="com.tibyan.app/com.nibras.nibras.MainActivity"
+                     echo "RELAUNCH act-empty → $COMP" ;;
+              esac
+              echo "RELAUNCH cmd: am start -W -n $COMP"
+              local OUT
+              OUT=$(adb shell am start -W -n "$COMP" 2>&1 || true)
+              echo "$OUT" | tee -a route.log
+              case "$OUT" in
+                *Error*|*"No activity found"*|*"does not exist"*)
+                  echo "RELAUNCH fallback: monkey"
+                  adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 2>&1 | tee -a route.log || true ;;
+              esac
               for i in $(seq 1 15); do
                 sleep 4
+                echo "RELAUNCH try=$i pid=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r' || true) focus=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -d '\r' || true)"
                 if focus_ok; then echo "RELAUNCH focused after $((i*4))s"; GATE_FOCUS=$((GATE_FOCUS+1)); return 0; fi
               done
-              echo "::error::RELAUNCH — التطبيق مش في الفورجراوند"
+              echo "::error::RELAUNCH — التطبيق مش في الفورجراوند بعد ٦٠ ثانية (cmd: am start -n $COMP)"
               GATE_FAILS=$((GATE_FAILS+1)); return 1
             }
             open_mushaf() {
