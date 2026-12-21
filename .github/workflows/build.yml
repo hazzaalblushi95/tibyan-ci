@@ -1714,13 +1714,13 @@ jobs:
             exit 1
           fi
           grep -qE "READER_OPEN .*pages=[0-9]+ rendered=yes" ../reader.log || { echo "::error::مفيش READER_OPEN pages=N rendered=yes"; exit 1; }
-          PG=$(grep -oE "READER_OPEN .*pages=[0-9]+" ../reader.log | grep -oE "pages=[0-9]+" | head -1 | cut -d= -f2)
+          PG=$( (grep -oE "READER_OPEN .*pages=[0-9]+" ../reader.log | grep -oE "pages=[0-9]+" | head -1 | cut -d= -f2) || true )
           [ "${PG:-0}" -gt 0 ] || { echo "::error::عدد صفحات الملف صفر"; exit 1; }
           grep -q "READER_JUMP from=1 to=2 ok" ../reader.log || { echo "::error::القفز لصفحة ما اتحققش"; exit 1; }
           grep -q "READER_ZOOM gesture=pinch" ../reader.log || { echo "::error::التكبير ما اتعملش"; exit 1; }
           grep -q "READER_MISSING shown=yes" ../reader.log || { echo "::error::ملف مش موجود ما قالش السبب"; exit 1; }
           grep -q "READER_UNSUPPORTED shown=yes" ../reader.log || { echo "::error::صيغة تالفة ما قالتش السبب"; exit 1; }
-          RS=$(grep -oE "READER_RESUME page=[0-9]+" ../reader.log | head -1 | cut -d= -f2)
+          RS=$( (grep -oE "READER_RESUME page=[0-9]+" ../reader.log | head -1 | cut -d= -f2) || true )
           [ "${RS:-0}" -gt 1 ] || { echo "::error::READER_RESUME مش أكبر من ١ (page=${RS:-none})"; exit 1; }
           # التكبير لازم يبان في الصورة: لقطة التكبير مختلفة عن اللي قبلها.
           cmp -s ../reader_jump.png ../reader_zoom.png && { echo "::error::التكبير ما غيّرش الصورة — نفس البايتات"; exit 1; }
