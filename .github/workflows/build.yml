@@ -2533,6 +2533,37 @@ jobs:
             echo "GATE-FINAL pass=$GATE_PASS shots=$GATE_TOTAL present=$PRESENT focused=$GATE_FOCUS fails=$GATE_FAILS"
             [ "$GATE_PASS" = "yes" ] || { echo "::error::device gate (final) failed: fails=$GATE_FAILS present=$PRESENT/$GATE_TOTAL"; exit 1; }
 
+      - name: بوابة تكرار اللقطات — لقطتين المفروض يختلفوا وطلعوا نفس البايتات
+        # رن 50734527428: `shot-32-page42` = `shot-28-more` = `shot-29-about`
+        # (md5 3485d1c9…) و`shot-40-home-grid` = `shot-41-wird` (056eaf71…).
+        # شاشات مختلفة بنفس الملف = اللقطة اتاخدت قبل ما الشاشة تتغيّر.
+        # `GATE_UNIQUE` جوه خطوة الـsmoke عدّت لأنها كانت بتقارن ٨ لقطات مش ١٩.
+        if: always()
+        timeout-minutes: 5
+        run: |
+          set -uo pipefail
+          ls -l shot-*.png 2>/dev/null | head -25 || true
+          python3 "$GITHUB_WORKSPACE/tools/smoke_shot_diff.py" shot-*.png
+
+      - name: حالة الدخول على القرص — هل الحالة محفوظة ولا لأ
+        # الفرضية: التطبيق بيرجع لبوابة الدخول بعد إعادة الفتح لأن حالة الدخول
+        # مش على القرص (زي الـprefs الـmock في القارئ). بنطبع الملف نفسه.
+        if: always()
+        timeout-minutes: 5
+        run: |
+          set -uo pipefail
+          PKG=$(adb shell pm list packages | grep -iE 'tibyan|nebras' | head -1 | cut -d: -f2 | tr -d '\r')
+          echo "PREFS package=$PKG"
+          OUT=$(adb shell run-as "$PKG" cat shared_prefs/FlutterSharedPreferences.xml 2>&1 | tr -d '\r' | head -40)
+          echo "PREFS-BEGIN"
+          echo "$OUT"
+          echo "PREFS-END"
+          case "$OUT" in
+            *guestMode*|*entered*|*onboard*) echo "PREFS login-state=present" ;;
+            *"No such file"*|*"unknown package"*|*"not debuggable"*|"") echo "PREFS login-state=unreadable ($OUT)" ;;
+            *) echo "PREFS login-state=absent" ;;
+          esac
+
       - name: (مش بوابة) Chapter index — محاولة دوس بالنص، مابتُحتسبش كفحص
         timeout-minutes: 20
         # إثبات على الجهاز: فهرس الأبواب لكتاب طويل **مش من التسعة**، والتنقل
