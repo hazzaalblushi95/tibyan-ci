@@ -1696,6 +1696,12 @@ jobs:
           adb shell cmd statusbar collapse || true
           adb shell input keyevent 4 || true
           adb logcat -c || true
+          # **اللقطات على logcat الحيّ مش على ملف اتوجيه**: flutter drive > ../reader.log
+          # بيجمّع السطور ويطلّعهم في الآخر، فالخمس لقطات اتاخدوا كلهم في ١٫٦ ثانية
+          # (رن 51066393594: READER_FOCUS من 13:43:27.0 لـ13:43:28.7)، وjump وzoom
+          # طلعوا **نفس البايتات** رغم إن القرصة نفّذت فعلًا (before=1.00 after=3.40).
+          # logcat بيطلّع السطر في وقته، فاللقطة بتيجي في الطور الصح.
+          ( adb logcat -s flutter:I > ../live.logcat 2>&1 & ) || true
           sleep 1
           rm -f ../reader.log ../reader_resume.log ../pid-a.txt ../reader_open.png ../reader_jump.png ../reader_zoom.png ../reader_missing.png ../reader_unsupported.png ../reader_resume.png
           # **flutter drive --keep-app-running** مش flutter test: الأخير بيعمل
@@ -1714,7 +1720,7 @@ jobs:
           for phase in open jump zoom zoom_direct missing unsupported; do
             shot=0
             for i in $(seq 1 400); do
-              if grep -q "READER_SHOT_READY $phase" ../reader.log 2>/dev/null; then
+              if grep -q "READER_SHOT_READY $phase" ../live.logcat 2>/dev/null; then
                 adb shell cmd statusbar collapse || true
                 FOCUS=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus || true)
                 echo "READER_FOCUS $phase $FOCUS"
