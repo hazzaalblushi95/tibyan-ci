@@ -1711,7 +1711,7 @@ jobs:
           grep -q 'All tests passed' ../flow.log || { echo "::error::تدفّق الشاشات فشل — شوف ../flow.log"; tail -25 ../flow.log || true; exit 1; }
 
           # لقطة لكل طور: بنستنى سطر READER_SHOT_READY <phase> ونصور ساعتها.
-          for phase in open jump zoom missing unsupported; do
+          for phase in open jump zoom zoom_direct missing unsupported; do
             shot=0
             for i in $(seq 1 400); do
               if grep -q "READER_SHOT_READY $phase" ../reader.log 2>/dev/null; then
@@ -1913,7 +1913,17 @@ jobs:
           [ "$CMP_RC" -le 1 ] || { echo "::error::NOT-MEASURED cmp rc=$CMP_RC — ملف لقطة تالف"; exit 1; }
           [ "$CMP_RC" -eq 1 ] || { echo "::error::التكبير ما غيّرش الصورة — نفس البايتات"; exit 1; }
           echo "CMP jump/zoom differ ok"
-          for phase in open jump zoom missing unsupported resume; do
+          # **الأداة ولا التطبيق**: لو تغيير المقياس **برمجيًا** غيّر اللقطة،
+          # فالودجت والرسم سليمين والمشكلة في الإيماءة بس. لو ماغيّرش،
+          # العيب في الرسم مش في القرصة.
+          for p in zoom zoom_direct; do
+            [ -s "../reader_$p.png" ] || { echo "::error::NOT-MEASURED لقطة $p مش موجودة — مفيش مقارنة"; exit 1; }
+          done
+          cmp -s ../reader_zoom.png ../reader_zoom_direct.png; RC2=$?
+          [ "$RC2" -le 1 ] || { echo "::error::NOT-MEASURED cmp zoom/zoom_direct rc=$RC2"; exit 1; }
+          [ "$RC2" -eq 1 ] || { echo "::error::ZOOM-DIRECT المقياس اتغيّر برمجيًا والصورة زي ما هي — العيب في الرسم مش في الإيماءة"; exit 1; }
+          echo "ZOOM-DIRECT rendering responds to scale ok"
+          for phase in open jump zoom zoom_direct missing unsupported resume; do
             f="../reader_$phase.png"
             SZ=$(stat -c%s "$f" 2>/dev/null || echo 0)
             MAGIC=$(head -c 8 "$f" 2>/dev/null | od -An -tx1 | tr -d ' \n' || true)
