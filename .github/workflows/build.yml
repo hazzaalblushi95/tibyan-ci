@@ -1762,15 +1762,20 @@ jobs:
           # **القرصة وصلت ولا لأ**: الرن 51003193123 طبع «gesture=pinch» واللقطة
           # طلعت مطابقة بايت للقطة القفز. الخطوة دي بتفصل السببين: معامل تحويل
           # ١٫٠٠ = الإيماءة مالمستش الودجت، وأكبر من ١٫٠ = الرسم/اللقطة.
-          ZOOM_SCALE=$(grep -oE 'READER_ZOOM_SCALE scale=[-0-9.]+' ../reader.log | tail -1 | cut -d= -f2)
+          ZOOM_LINE=$(grep -oE 'READER_ZOOM_SCALE before=[-0-9.]+ scale=[-0-9.]+' ../reader.log | tail -1)
+          ZOOM_SCALE=$(printf '%s' "$ZOOM_LINE" | sed -E 's/.*scale=([-0-9.]+).*/\1/')
+          ZOOM_BEFORE=$(printf '%s' "$ZOOM_LINE" | sed -E 's/.*before=([-0-9.]+).*/\1/')
           # **حارس القياس**: قيمة مستحيلة = NOT-MEASURED، مش رقم يتحسب.
           # الرن 51034264669 طبع `scale=-1.00` والفحص قارنه بـ١٫٠٥ كأنه قياس.
           # أي قيمة سالبة أو فاضية أو مش رقم ⇒ فشل باسمه، مش مقارنة.
           [ -n "$ZOOM_SCALE" ] || { echo "::error::NOT-MEASURED ZOOM-SCALE — السطر ماطلعش (التست ما وصلش للقياس)"; exit 1; }
           printf '%s' "$ZOOM_SCALE" | grep -qE '^[0-9]+(\.[0-9]+)?$' || {
             echo "::error::NOT-MEASURED ZOOM-SCALE scale=$ZOOM_SCALE — مش رقم موجب (قيمة محايدة = البحث مالقاش حاجة)"; exit 1; }
-          awk -v s="$ZOOM_SCALE" 'BEGIN{ if (s <= 1.05) { printf "::error::ZOOM-SCALE scale=%s — القرصة ماتنفذتش (المطلوب > ١٫٠٥)\n", s; exit 1 } }' || exit 1
-          echo "ZOOM-SCALE scale=$ZOOM_SCALE ok"
+          printf '%s' "$ZOOM_BEFORE" | grep -qE '^[0-9]+(\.[0-9]+)?$' || {
+            echo "::error::NOT-MEASURED ZOOM-SCALE before=$ZOOM_BEFORE — مفيش خط أساس (pdfx بيبدأ بمعامل مش ١٫٠، فالمقارنة بـ١ غلط)"; exit 1; }
+          # **المقارنة قبل/بعد مش قبل/١**: ٣٫٤٠ هو بداية `pdfx`، مش تكبير.
+          awk -v a="$ZOOM_SCALE" -v b="$ZOOM_BEFORE" 'BEGIN{ if (a <= b * 1.05) { printf "::error::ZOOM-SCALE قبل=%s بعد=%s — القرصة ماتنفذتش (المطلوب بعد > قبل × ١٫٠٥)\n", b, a; exit 1 } }' || exit 1
+          echo "ZOOM-SCALE before=$ZOOM_BEFORE after=$ZOOM_SCALE ok"
           grep -q "READER_MISSING shown=yes" ../reader.log || { echo "::error::ملف مش موجود ما قالش السبب"; exit 1; }
           grep -q "READER_UNSUPPORTED shown=yes" ../reader.log || { echo "::error::صيغة تالفة ما قالتش السبب"; exit 1; }
           RS=$( (grep -oE "READER_PERSIST page=[0-9]+" ../reader.log | head -1 | cut -d= -f2) || true )
