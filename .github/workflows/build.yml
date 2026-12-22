@@ -1962,19 +1962,30 @@ jobs:
         run: |
           set -o pipefail
           echo "MUJAF_STEP بداية — تشغيل mushaf_theme_test"
+          adb logcat -c || true
+          ( adb logcat -s flutter:I > ../mujaf.logcat 2>&1 & ) || true
+          sleep 1
           ( timeout 900 flutter test integration_test/mushaf_theme_test.dart -d emulator-5554 --reporter expanded > ../mujaf.log 2>&1 ) || true
           [ -s ../mujaf.log ] || { echo "::error::MUJAF-LOG لوج الأوضاع فاضي — التست ما اشتغلش"; exit 1; }
           grep -E 'MUJAF_MODE|MUJAF_SHOT_READY|All tests passed|Some tests failed' ../mujaf.log | head -20 || true
           for mode in nahari layli anabi; do
             shot=0
             for i in $(seq 1 300); do
-              if grep -q "MUJAF_SHOT_READY $mode" ../mujaf.log 2>/dev/null; then
-                FOCUS=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus || true)
+              if grep -q "MUJAF_SHOT_READY $mode" ../mujaf.logcat 2>/dev/null; then
+                FOCUS=""
+                for probe in "dumpsys window windows" "dumpsys activity activities" "dumpsys activity top"; do
+                  RAW=$(adb shell "$probe" 2>/dev/null | grep -m1 -E 'mCurrentFocus|mFocusedApp|ResumedActivity|topResumedActivity' || true)
+                  echo "MUJAF_FOCUS_PROBE [$probe] -> ${RAW:-<فاضي>}"
+                  if [ -z "$FOCUS" ] && [ -n "$RAW" ]; then FOCUS="$RAW"; fi
+                done
                 case "$FOCUS" in
-                  *com.tibyan.app*) : ;;
-                  *) echo "::error::MUJAF-FOCUS التطبيق مش في المقدمة وقت لقطة $mode ($FOCUS)"; exit 1 ;;
+                  *com.tibyan.app*) echo "MUJAF_FOCUS $mode ok" ;;
+                  *) echo "::error::MUJAF-FOCUS مفيش أمر من التلاتة رجّع الحزمة وقت لقطة $mode (آخر ناتج: ${FOCUS:-<فاضي>})"; exit 1 ;;
                 esac
                 adb exec-out screencap -p > "../mujaf_$mode.png" || true
+                MDIR=$(grep -oE 'MUJAF_DIR path=[^ ]+' ../mujaf.logcat | tail -1 | sed 's/.*path=//')
+                [ -n "$MDIR" ] || { echo "::error::MUJAF-GO مسار مجلد التطبيق ماطلعش (MUJAF_DIR)"; exit 1; }
+                adb shell run-as com.tibyan.app sh -c "echo go > $MDIR/mujaf_go" || { echo "::error::MUJAF-GO ماقدرتش أكتب إشارة اللقطة"; exit 1; }
                 shot=1
                 break
               fi
