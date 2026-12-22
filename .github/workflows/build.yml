@@ -1954,6 +1954,9 @@ jobs:
         timeout-minutes: 25
         run: |
           set -o pipefail
+          # الخطوة بتشتغل من جذر ريبو الـCI، والتطبيق في src/.
+          # من غير الـcd: Error: No pubspec.yaml file found (رن 51129955178).
+          cd src
           echo "MUJAF_STEP بداية — تشغيل mushaf_theme_test"
           ( timeout 900 flutter test integration_test/mushaf_theme_test.dart -d emulator-5554 --reporter expanded > ../mujaf.log 2>&1 ) || true
           [ -s ../mujaf.log ] || { echo "::error::MUJAF-LOG لوج الأوضاع فاضي — التست ما اشتغلش"; exit 1; }
