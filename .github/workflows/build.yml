@@ -1763,7 +1763,12 @@ jobs:
           # طلعت مطابقة بايت للقطة القفز. الخطوة دي بتفصل السببين: معامل تحويل
           # ١٫٠٠ = الإيماءة مالمستش الودجت، وأكبر من ١٫٠ = الرسم/اللقطة.
           ZOOM_SCALE=$(grep -oE 'READER_ZOOM_SCALE scale=[-0-9.]+' ../reader.log | tail -1 | cut -d= -f2)
-          [ -n "$ZOOM_SCALE" ] || { echo "::error::ZOOM-SCALE ما اتطبعش — التست ما وصلش لقياس القرصة"; exit 1; }
+          # **حارس القياس**: قيمة مستحيلة = NOT-MEASURED، مش رقم يتحسب.
+          # الرن 51034264669 طبع `scale=-1.00` والفحص قارنه بـ١٫٠٥ كأنه قياس.
+          # أي قيمة سالبة أو فاضية أو مش رقم ⇒ فشل باسمه، مش مقارنة.
+          [ -n "$ZOOM_SCALE" ] || { echo "::error::NOT-MEASURED ZOOM-SCALE — السطر ماطلعش (التست ما وصلش للقياس)"; exit 1; }
+          printf '%s' "$ZOOM_SCALE" | grep -qE '^[0-9]+(\.[0-9]+)?$' || {
+            echo "::error::NOT-MEASURED ZOOM-SCALE scale=$ZOOM_SCALE — مش رقم موجب (قيمة محايدة = البحث مالقاش حاجة)"; exit 1; }
           awk -v s="$ZOOM_SCALE" 'BEGIN{ if (s <= 1.05) { printf "::error::ZOOM-SCALE scale=%s — القرصة ماتنفذتش (المطلوب > ١٫٠٥)\n", s; exit 1 } }' || exit 1
           echo "ZOOM-SCALE scale=$ZOOM_SCALE ok"
           grep -q "READER_MISSING shown=yes" ../reader.log || { echo "::error::ملف مش موجود ما قالش السبب"; exit 1; }
@@ -1893,7 +1898,16 @@ jobs:
           # يتسمى تاني، وبتقول «فشل» مش «مش عارف» (رن 50865769936).
           grep -qE 'READER_RESUME(_DISK)? page=3' ../reader_resume.log || { echo "::error::READER_RESUME مش صفحة ٣"; exit 1; }
           # التكبير لازم يبان في الصورة: لقطة التكبير مختلفة عن اللي قبلها.
-          cmp -s ../reader_jump.png ../reader_zoom.png && { echo "::error::التكبير ما غيّرش الصورة — نفس البايتات"; exit 1; }
+          # **cmp بيرجّع ٣ حالات**: ٠ متطابقين · ١ مختلفين · ٢ مشكلة (ملف ناقص).
+          # الشكل القديم `cmp -s a b && { فشل; }` كان بيعتبر **الحالة ٢ نجاح** —
+          # لقطة ناقصة كانت بتعدّي. دلوقتي ٢ = NOT-MEASURED، و٠ = فشل، و١ = نجاح.
+          for p in jump zoom; do
+            [ -s "../reader_$p.png" ] || { echo "::error::NOT-MEASURED لقطة $p مش موجودة — cmp مالوش حاجة يقارنها"; exit 1; }
+          done
+          cmp -s ../reader_jump.png ../reader_zoom.png; CMP_RC=$?
+          [ "$CMP_RC" -le 1 ] || { echo "::error::NOT-MEASURED cmp rc=$CMP_RC — ملف لقطة تالف"; exit 1; }
+          [ "$CMP_RC" -eq 1 ] || { echo "::error::التكبير ما غيّرش الصورة — نفس البايتات"; exit 1; }
+          echo "CMP jump/zoom differ ok"
           for phase in open jump zoom missing unsupported resume; do
             f="../reader_$phase.png"
             SZ=$(stat -c%s "$f" 2>/dev/null || echo 0)
