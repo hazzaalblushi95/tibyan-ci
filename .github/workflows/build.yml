@@ -1752,6 +1752,13 @@ jobs:
           [ "${PG:-0}" -gt 0 ] || { echo "::error::عدد صفحات الملف صفر"; exit 1; }
           grep -q "READER_JUMP from=1 to=2 ok" ../reader.log || { echo "::error::القفز لصفحة ما اتحققش"; exit 1; }
           grep -q "READER_ZOOM gesture=pinch" ../reader.log || { echo "::error::التكبير ما اتعملش"; exit 1; }
+          # **القرصة وصلت ولا لأ**: الرن 51003193123 طبع «gesture=pinch» واللقطة
+          # طلعت مطابقة بايت للقطة القفز. الخطوة دي بتفصل السببين: معامل تحويل
+          # ١٫٠٠ = الإيماءة مالمستش الودجت، وأكبر من ١٫٠ = الرسم/اللقطة.
+          ZOOM_SCALE=$(grep -oE 'READER_ZOOM_SCALE scale=[-0-9.]+' ../reader.log | tail -1 | cut -d= -f2)
+          [ -n "$ZOOM_SCALE" ] || { echo "::error::ZOOM-SCALE ما اتطبعش — التست ما وصلش لقياس القرصة"; exit 1; }
+          awk -v s="$ZOOM_SCALE" 'BEGIN{ if (s <= 1.05) { printf "::error::ZOOM-SCALE scale=%s — القرصة ماتنفذتش (المطلوب > ١٫٠٥)\n", s; exit 1 } }' || exit 1
+          echo "ZOOM-SCALE scale=$ZOOM_SCALE ok"
           grep -q "READER_MISSING shown=yes" ../reader.log || { echo "::error::ملف مش موجود ما قالش السبب"; exit 1; }
           grep -q "READER_UNSUPPORTED shown=yes" ../reader.log || { echo "::error::صيغة تالفة ما قالتش السبب"; exit 1; }
           RS=$( (grep -oE "READER_PERSIST page=[0-9]+" ../reader.log | head -1 | cut -d= -f2) || true )
