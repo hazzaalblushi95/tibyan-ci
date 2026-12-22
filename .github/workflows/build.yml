@@ -111,6 +111,12 @@ jobs:
       # **خطوة التركيب الوحيدة.** الشجرة + الطبقات الأربعة بالترتيب + «الشجرة تكسب»
       # + assets_override + البصمات المفروضة + الأرقام — كلها في action واحدة.
       # مفيش نسخة تانية من الترتيب هنا (قرار ١٩ ديسمبر: ٣ حوادث انحراف في يوم).
+      - name: Guard — كل خطوة flutter/dart/pub جوّه src (حارس مجلد العمل)
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          python3 tools/ci_workdir_guard.py
+
       - name: Guard — أسماء الطبقات في asset-layers.json مش في مدخلات التشغيل
         timeout-minutes: 5
         run: |
