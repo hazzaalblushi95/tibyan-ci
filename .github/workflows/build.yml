@@ -1969,7 +1969,10 @@ jobs:
                 --reporter expanded > ../mujaf_$mode.log 2>&1 ) &
             RUNPID=$!
             GOT=""
-            for i in $(seq 1 300); do
+            # 900 ثانية مش 300: أول تشغيل بيعمل Gradle build (~95 ثانية) + تثبيت
+            # + تشغيل، فالكتابة بتحصل عند ~302 ثانية (رن 51179091152) — بعد ما
+            # المهلة خلصت بثانيتين.
+            for i in $(seq 1 900); do
               GOT=$(adb shell run-as com.tibyan.app cat app_flutter/mujaf_bg.txt 2>/dev/null | tr -d '\r' || true)
               case "$GOT" in mode=*) break ;; esac
               GOT=""
@@ -2681,6 +2684,28 @@ jobs:
             # كضيف ← الرئيسية (كارت الصلاة) ← تمرير ← صورة الشبكة ← دوسة
             # بلاطة «الورد». الإحداثي `WIRD_XY` بيتعلّم من صورة الشبكة.
             relaunch_to || true
+            # home_ok كانت متستخدَمة ومش معرّفة — فكانت بترجع «مش الرئيسية»
+            # دايمًا، والتطبيق كان واصل الرئيسية فعلًا (shot-02-after-guest.png).
+            # الفحص بيقيس بكسل كارت الصلاة (أخضر): (٤٨،٦٢٤)=#0C4A34 في الرئيسية
+            # وأبيض في بوابة الدخول.
+            home_ok() {
+              adb exec-out screencap > /tmp/home.raw 2>/dev/null || return 2
+              local w h px py off rgb r g bl
+              w=$(od -An -tu4 -N4 /tmp/home.raw | tr -d ' ')
+              h=$(od -An -tu4 -j4 -N4 /tmp/home.raw | tr -d ' ')
+              if [ -z "$w" ] || [ -z "$h" ] || [ "$w" -lt 100 ]; then
+                echo "HOME no frame (w=${w:-?} h=${h:-?})"
+                return 2
+              fi
+              px=$(( w * 9 / 100 ))
+              py=$(( h * 65 / 100 ))
+              off=$(( 12 + (py * w + px) * 4 ))
+              rgb=$(dd if=/tmp/home.raw bs=1 skip=$off count=3 2>/dev/null | od -An -tu1 | tr -s ' ')
+              set -- $rgb
+              r=${1:-0}; g=${2:-0}; bl=${3:-0}
+              echo "HOME_PIXEL at=$px,$py rgb=$r,$g,$bl size=${w}x${h}"
+              [ "$g" -ge 40 ] && [ "$g" -gt $(( r + 20 )) ] && [ "$g" -gt $(( bl + 10 )) ]
+            }
             HOME_OK=no
             for attempt in 1 2 3 4 5; do
               tapxy 270 846 || true
