@@ -1920,7 +1920,10 @@ jobs:
           for p in jump zoom; do
             [ -s "../reader_$p.png" ] || { echo "::error::NOT-MEASURED لقطة $p مش موجودة — cmp مالوش حاجة يقارنها"; exit 1; }
           done
-          cmp -s ../reader_jump.png ../reader_zoom.png; CMP_RC=$?
+          # **cmp بيرجّع ١ لما يختلفوا — و set -e بيوقف السكربت على ١**.
+          # لازم if، وإلا الحالة الناجحة نفسها بتقتل الخطوة بلا رسالة
+          # (رن 51113232225: خرج بكود ١ ومفيش ::error:: خالص).
+          if cmp -s ../reader_jump.png ../reader_zoom.png; then CMP_RC=0; else CMP_RC=$?; fi
           [ "$CMP_RC" -le 1 ] || { echo "::error::NOT-MEASURED cmp rc=$CMP_RC — ملف لقطة تالف"; exit 1; }
           [ "$CMP_RC" -eq 1 ] || { echo "::error::التكبير ما غيّرش الصورة — نفس البايتات"; exit 1; }
           echo "CMP jump/zoom differ ok"
@@ -1930,7 +1933,7 @@ jobs:
           for p in zoom zoom_direct; do
             [ -s "../reader_$p.png" ] || { echo "::error::NOT-MEASURED لقطة $p مش موجودة — مفيش مقارنة"; exit 1; }
           done
-          cmp -s ../reader_zoom.png ../reader_zoom_direct.png; RC2=$?
+          if cmp -s ../reader_zoom.png ../reader_zoom_direct.png; then RC2=0; else RC2=$?; fi
           [ "$RC2" -le 1 ] || { echo "::error::NOT-MEASURED cmp zoom/zoom_direct rc=$RC2"; exit 1; }
           [ "$RC2" -eq 1 ] || { echo "::error::ZOOM-DIRECT المقياس اتغيّر برمجيًا والصورة زي ما هي — العيب في الرسم مش في الإيماءة"; exit 1; }
           echo "ZOOM-DIRECT rendering responds to scale ok"
