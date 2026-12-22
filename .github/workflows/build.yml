@@ -1952,11 +1952,9 @@ jobs:
 
       - name: "٢١أ — أوضاع القراءة: نهاري · ليلي · عنابي (لون الخلفية من البكسل)"
         timeout-minutes: 25
+        working-directory: src
         run: |
           set -o pipefail
-          # الخطوة بتشتغل من جذر ريبو الـCI، والتطبيق في src/.
-          # من غير الـcd: Error: No pubspec.yaml file found (رن 51129955178).
-          cd src
           echo "MUJAF_STEP بداية — تشغيل mushaf_theme_test"
           ( timeout 900 flutter test integration_test/mushaf_theme_test.dart -d emulator-5554 --reporter expanded > ../mujaf.log 2>&1 ) || true
           [ -s ../mujaf.log ] || { echo "::error::MUJAF-LOG لوج الأوضاع فاضي — التست ما اشتغلش"; exit 1; }
@@ -1982,8 +1980,13 @@ jobs:
             [ "$SZ" -gt 10000 ] || { echo "::error::MUJAF-SHOT لقطة $mode ناقصة (bytes=$SZ)"; exit 1; }
           done
           # **الحكم على الأرقام**: اللون بيتقري من البكسل، وأي زوجين متطابقين ⇒ فشل.
+          # **اللون المقصود مش «مختلف»**: القيم من `lib/theme_palettes.dart`
+          # (`warmSurface` للنهاري · `bg` لليلي والعنابي). أي وضع بعيد عن
+          # المقصود ⇒ MUJAF-WRONG، مش مجرد «اتغير».
           ( cd .. && python3 "$GITHUB_WORKSPACE/tools/mujaf_mode_gate.py" \
-              nahari mujaf_nahari.png layli mujaf_layli.png anabi mujaf_anabi.png )
+              nahari mujaf_nahari.png F8EEDA \
+              layli mujaf_layli.png 0B1512 \
+              anabi mujaf_anabi.png 2B0D14 )
 
       - name: Upload the gate log
         if: always()
