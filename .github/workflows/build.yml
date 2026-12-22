@@ -1702,6 +1702,14 @@ jobs:
           # uninstall للتطبيق في الآخر (رن 50817777690: READER_PKG path= فاضي
           # بعد التست)، فبيانات التطبيق بتتمسح ومفيش تشغيل تاني يقراها.
           ( timeout 1500 flutter drive --driver=test_driver/integration_test.dart --target=integration_test/reader_test.dart -d emulator-5554 --dart-define=ITEST_HOOK=true --keep-app-running > ../reader.log 2>&1 ) &
+          # **تدفّق الشاشات بالمفاتيح** (مش إحداثيات): رئيسية ← مصحف ← شيت
+          # الفهرس. بيجرى على نسخة الاختبار، وفحص البكسلات على الـAPK الحقيقي
+          # بيفضل زي ما هو.
+          ( timeout 900 flutter drive --driver=test_driver/integration_test.dart --target=integration_test/smoke_flow_test.dart -d emulator-5554 --profile > ../flow.log 2>&1 ) || true
+          echo "FLOW_BUILD $(grep -oE 'assemble(Debug|Profile|Release)' ../flow.log 2>/dev/null | head -1 || echo none)"
+          grep -E 'FLOW_STEP|All tests passed|Some tests failed|\[E\]' ../flow.log | head -20 || true
+          grep -q 'All tests passed' ../flow.log || { echo "::error::تدفّق الشاشات فشل — شوف ../flow.log"; tail -25 ../flow.log || true; exit 1; }
+
           # لقطة لكل طور: بنستنى سطر READER_SHOT_READY <phase> ونصور ساعتها.
           for phase in open jump zoom missing unsupported; do
             shot=0
@@ -1909,6 +1917,7 @@ jobs:
             notif.log
             notif_shade.png
             reader.log
+            flow.log
             reader_resume.log
             reader_app.logcat
             pid-a.txt
