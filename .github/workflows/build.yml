@@ -534,6 +534,13 @@ jobs:
           for H in assets/fonts/hafs.18.ttf assets/fonts/kfgqpc/hafs.18.ttf; do
             if [ -f "$H" ]; then echo "HAFS $(sha256sum "$H" | cut -c1-16) $(stat -c%s "$H") $H"; else echo "HAFS missing $H"; fi
           done
+          # **قرار الأب بعد ما البايتات طلعت متطابقة** (a0636e68e375af95 · 242368
+          # في المسارين): الجذري بيتشال من الإعلان، و kfgqpc/ يبقى المصدر
+          # الوحيد. السبب مش تفضيل: الجذري **مش في الشجرة**، بييجي من طبقة
+          # tibyan-assets.tar.gz بلا URL ولا هاش، فالبناء مش قابل للتكرار بسببه.
+          HAFSROOT=$(grep -c 'asset: assets/fonts/hafs\.18\.ttf' pubspec.yaml || true)
+          echo "HAFS-ROOT-REFS $HAFSROOT"
+          [ "$HAFSROOT" -eq 0 ] || { echo "::error::pubspec لسه بيعلن assets/fonts/hafs.18.ttf الجذري — ملف من طبقة بلا هاش، والنسخة اللي في kfgqpc/ نفس البايتات"; exit 1; }
           echo "CAIRO-DIR $(ls -d assets/fonts/CairoNibras 2>/dev/null || echo MISSING)"
           ls -l assets/fonts/CairoNibras/ 2>/dev/null | head -8 || echo "CAIRO-FILES none"
           grep -c 'CairoNibras' pubspec.yaml | sed 's/^/CAIRO-PUBSPEC-LINES /'
