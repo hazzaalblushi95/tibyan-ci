@@ -1372,7 +1372,7 @@ jobs:
         timeout-minutes: 15
         working-directory: src
         run: |
-          echo "STEP-START step-name-unnamed"
+          echo "STEP-START تست التظليل — الثابت والرقم من اللوج"
           set -uo pipefail
           flutter test test/mushaf_audio_test.dart --reporter expanded 2>&1 | tee ../mushaf-unit.log || true
           grep -E 'RIGHT_INVARIANT|Some tests failed|All tests passed|expected:|actual:' ../mushaf-unit.log | head -20 || true
@@ -1387,7 +1387,7 @@ jobs:
         timeout-minutes: 25
         working-directory: src
         run: |
-          echo "STEP-START step-name-unnamed"
+          echo "STEP-START أسباب الفشل المعروف — من اللوج مش من التخمين"
           set -uo pipefail
           # الملف اتغيّر اسمه لـ test/open-defects.txt (23 ديسمبر): العيب بقى له
           # شدة وشرط إغلاق ومين قرر. الخطوة دي كانت لسه بتقرا الاسم القديم
@@ -1484,7 +1484,7 @@ jobs:
         if: always()
         timeout-minutes: 10
         run: |
-          echo "STEP-START step-name-unnamed"
+          echo "STEP-START لقطة صفحة ٤٢ ولقطة الورد من جوه التست"
           set -uo pipefail
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
@@ -1507,7 +1507,7 @@ jobs:
         if: always()
         timeout-minutes: 5
         run: |
-          echo "STEP-START step-name-unnamed"
+          echo "STEP-START إثبات الإشعار في شريط الحالة"
           set -uo pipefail
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
@@ -1559,7 +1559,7 @@ jobs:
         timeout-minutes: 20
         working-directory: src
         run: |
-          echo "STEP-START step-name-unnamed"
+          echo "STEP-START إثبات إشعار صلاة حقيقي + لقطة شريط الإشعارات ١٠٨٠×٢٤٠٠"
           set -uo pipefail
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
@@ -1604,7 +1604,7 @@ jobs:
         timeout-minutes: 35
         working-directory: src
         run: |
-          echo "STEP-START step-name-unnamed"
+          echo "STEP-START الفحص الشامل — كل عنصر تفاعلي في كل تبويب"
           set -uo pipefail
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
@@ -1664,7 +1664,7 @@ jobs:
         timeout-minutes: 20
         working-directory: src
         run: |
-          echo "STEP-START step-name-unnamed"
+          echo "STEP-START بروب المشكاة والحديث — الصفوف بتفتح فعلًا (لقطتين)"
           set -uo pipefail
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
@@ -1730,7 +1730,7 @@ jobs:
         if: always()
         working-directory: src
         run: |
-          echo "STEP-START step-name-unnamed"
+          echo "STEP-START ٢١ج — لقطات أوضاع القراءة التلاتة (دوس من الكارت + قياس على المصحف)"
           set -o pipefail
           trap 'echo "::error::APPEARANCE-SHOT-FAIL at line $LINENO (rc=$?)"' ERR
           echo "STEP-START appearance-shots" 
@@ -1746,14 +1746,28 @@ jobs:
           # screencap بيفشل بصوت: `|| true` كانت بتحوّل فشل adb لـ«لقطة فاضية»
           # والرسالة اللي بتطلع بتتهم الصورة مش الأمر.
           ( timeout 900 flutter test integration_test/appearance_shot_test.dart -d emulator-5554 --reporter expanded > ../appearance.log 2>&1 & ) || true
+          PREV=""
           for i in 0 1 2; do
             shot=0
             for n in $(seq 1 300); do
               if grep -q "SHOT_READY appearance_mode_$i" ../appearance.log 2>/dev/null; then
                 sleep 1
-                if ! adb exec-out screencap -p > "../appearance_mode_$i.png"; then
-            echo "::error::APPEARANCE-SHOT screencap فشل للوضع $i — الأمر نفسه رجع خطأ مش الصورة"; exit 1
-          fi
+                # **إعادة محاولة بدل قبول لقطة سبقت الرسم**: رن 51398432108
+                # طلّع `appearance_mode_0` و`_1` بنفس البايتات والحالة في
+                # الشجرة مختلفة — يعني الالتقاط جرى قبل ما الإطار يتغيّر.
+                # بنعيد لحد ٣ مرات لو الـmd5 زي اللي قبله، وبعدها البوابة
+                # في الآخر هي اللي تفشل — مش تحذير.
+                for attempt in 1 2 3; do
+                  if ! adb exec-out screencap -p > "../appearance_mode_$i.png"; then
+                    echo "::error::APPEARANCE-SHOT screencap فشل للوضع $i — الأمر نفسه رجع خطأ مش الصورة"; exit 1
+                  fi
+                  NEW=$(md5sum "../appearance_mode_$i.png" | cut -d' ' -f1)
+                  if [ -z "$PREV" ] || [ "$NEW" != "$PREV" ]; then break; fi
+                  echo "APPEARANCE-SHOT retry mode=$i attempt=$attempt md5=$NEW نفس اللي قبله — اللقطة سبقت الرسم"
+                  sleep 2
+                done
+                PREV=$NEW
+                echo "APPEARANCE-SHOT mode=$i bytes=$(stat -c%s "../appearance_mode_$i.png") md5=$NEW attempt=$attempt run=$GITHUB_RUN_ID"
                 shot=1
                 break
               fi
@@ -1767,7 +1781,11 @@ jobs:
             b=$((a+1))
             if cmp -s "../appearance_mode_$a.png" "../appearance_mode_$b.png"; then RC=0; else RC=$?; fi
             [ "$RC" -le 1 ] || { echo "::error::APPEARANCE-SHOT NOT-MEASURED cmp $a/$b rc=$RC"; exit 1; }
-            [ "$RC" -eq 1 ] || echo "::warning::APPEARANCE-SHOT لقطة $a و$b متطابقة — تأكيد ثانوي ضعيف (الحكم على اللون من الشجرة)"
+            # **متطابقة = فشل مش تحذير** (قرار الأب): الحالة في الشجرة مختلفة
+            # (`APPEARANCE_COMBO 0/1` = light/teal وdark/teal) ولو الصورتين
+            # بنفس البايتات يبقى اللقطة اتقبطت قبل الرسم — مش إثبات. تحذير
+            # بيعدّي، والفشل بيمنع.
+            [ "$RC" -eq 1 ] || { echo "::error::APPEARANCE-SHOT لقطة $a و$b متطابقة (نفس البايتات) — اللقطة سبقت الرسم، مش إثبات"; exit 1; }
           done
           echo "APPEARANCE-SHOT done"
 
@@ -1776,7 +1794,7 @@ jobs:
         timeout-minutes: 30
         working-directory: src
         run: |
-          echo "STEP-START step-name-unnamed"
+          echo "STEP-START القارئ — فتح · قفز · تكبير · ملف ناقص · صيغة تالفة · رجوع"
           set -uo pipefail
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
@@ -2145,7 +2163,7 @@ jobs:
         if: always()
         working-directory: src
         run: |
-          echo "STEP-START step-name-unnamed"
+          echo "STEP-START ٢١ب — أوضاع القراءة: قراءة الحالة من الشجرة (بوابة)"
           set -o pipefail
           trap 'echo "::error::MUJAF-STATE-FAIL at line $LINENO (rc=$?)"' ERR
           echo "STEP-START mujaf-state" 
@@ -2255,6 +2273,7 @@ jobs:
           set -o pipefail
           echo "STEP-START shots-precheck"
           BAD=0; N=0
+          : > /tmp/shot-md5.txt
           # **أوضاع القراءة كمان**: لقطاتها هي دليل بند «الإعدادات لازم تبان»،
           # وكانت بتتكتب بره الشجرة (رن 51398432108) فماكانتش تتأكد ولا تترفع.
           for f in ../reader_open.png ../reader_jump.png ../reader_zoom.png \
@@ -2266,11 +2285,22 @@ jobs:
             MAGIC=$(head -c 8 "$f" | od -An -tx1 | tr -d ' \n')
             # **md5 مربوط بالرن**: md5 متكرر بين رنّين = لقطة قديمة (`staleShot`)
             # مش إثبات. الرقم لازم يتقري من الملف نفسه ومعاه رقم الرن.
-            echo "SHOT $f bytes=$SZ magic=$MAGIC md5=$(md5sum "$f" | cut -d' ' -f1) run=$GITHUB_RUN_ID"
+            MD5=$(md5sum "$f" | cut -d' ' -f1)
+            echo "SHOT $f bytes=$SZ magic=$MAGIC md5=$MD5 run=$GITHUB_RUN_ID"
+            echo "$MD5 $f" >> /tmp/shot-md5.txt
             [ "$SZ" -gt 20000 ] || { echo "::error::SHOT-SMALL $f $SZ bytes"; BAD=$((BAD+1)); }
             [ "$MAGIC" = "89504e470d0a1a0a" ] || { echo "::error::SHOT-NOT-PNG $f"; BAD=$((BAD+1)); }
           done
-          echo "SHOT-PRECHECK present=$N bad=$BAD"
+          # **قرار الأب: أي لقطتين في نفس الرن بنفس الـmd5 = فشل.** اللقطة
+          # المتكررة معناها إن الالتقاط سبق الرسم (رن 51398432108:
+          # `appearance_mode_0` و`_1` نفس البايتات والحالة في الشجرة مختلفة).
+          # التحذير بيعدّي والفشل بيمنع — فبقى فشل.
+          DUP=$(sort /tmp/shot-md5.txt | awk '{print $1}' | uniq -d || true)
+          for h in $DUP; do
+            echo "::error::SHOT-DUP md5=$h — نفس اللقطة في: $(grep "^$h " /tmp/shot-md5.txt | awk '{print $2}' | tr '\n' ' ')"
+            BAD=$((BAD+1))
+          done
+          echo "SHOT-PRECHECK present=$N bad=$BAD dup=${DUP:-none}"
           [ "$N" -gt 0 ] || { echo "::error::SHOT-PRECHECK مفيش ولا لقطة على القرص — الرفع هيفضل فاضي"; exit 1; }
           [ "$BAD" -eq 0 ] || exit 1
 
