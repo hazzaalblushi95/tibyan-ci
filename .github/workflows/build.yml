@@ -1929,6 +1929,13 @@ jobs:
                 # للطور اللي بعده. من غير السطر ده الطور بيتقفل فورًا وكل
                 # اللقطات بتصوّر نفس الإطار (رن 51420760777: خمسة بنفس
                 # 2b3a330c… و READER_HOLD start/end بفارق ٨ ميكروثانية).
+                # **المجلد لازم يتعمل الأول**: رن 51444865634 طلع
+                # `/system/bin/sh: can't create app_flutter/ack_mujaf_nahari:
+                # No such file or directory` — الدليل مش موجود فالمصافحة
+                # فشلت والتست فضل مستني، واللقطات ماجتش. الطرفين متفقين على
+                # المسار، والناقص إن الكاتب يضمن وجود الأب.
+                adb shell run-as com.tibyan.app mkdir -p app_flutter/itest \
+                  || echo "::warning::READER-ACK-MKDIR فشل للطور $phase"
                 adb shell run-as com.tibyan.app sh -c "echo ok > app_flutter/itest/ack_$phase" \
                   || echo "::warning::READER-ACK-WRITE فشل للطور $phase"
                 adb shell pidof com.tibyan.app 2>/dev/null | tr -d '\r' >> ../pid-a.txt || true
@@ -2233,6 +2240,10 @@ jobs:
             grep -E "MUJAF_THEME_BG|MUJAF_THEME_PROBE" "../mujaf_shot_$mode.log" | head -5 || true
             assert_app || { echo "::error::MUJAF-FOCUS الوضع $mode — التطبيق مش في المقدمة، القياس باطل"; MODE_FAIL=1; wait "$TESTPID" || true; continue; }
             adb exec-out screencap -p > "../mujaf_$mode.png" || true
+            # **المجلد مش موجود افتراضيًا** — الرسالة الفعلية من 51444865634:
+            # `can't create app_flutter/ack_mujaf_nahari: No such file or directory`.
+            adb shell run-as com.tibyan.app mkdir -p app_flutter \
+              || echo "::warning::MUJAF-ACK-MKDIR فشل للوضع $mode"
             adb shell run-as com.tibyan.app sh -c "echo ok > app_flutter/ack_mujaf_$mode" \
               || echo "::warning::MUJAF-ACK-WRITE فشل للوضع $mode"
             wait "$TESTPID" || true
