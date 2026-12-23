@@ -2014,6 +2014,29 @@ jobs:
               layli mujaf_layli.png 0B1512 \
               anabi mujaf_anabi.png 2B0D14 )
 
+      # **بوابة حتمية لأوضاع القراءة — بقراءة الحالة مش بمقارنة صور** (قرار الأب
+      # ١١:٣٥). مقارنة بايتات لقطتين بوابة عشوائية: بتفشل مرة صح ومرة غلط
+      # (رن 51289897920: reader_jump وreader_zoom نفس الـmd5). القيمة المقروءة
+      # من الشجرة حكم حتمي، مالوش سباق ومستحيل يتأثر بـpump().
+      # الاختبار بيقرا Scaffold.backgroundColor من الشجرة ويطبعه — مش البالِت —
+      # فده يثبت إن الثيم وصل للشاشة فعلًا. اللقطات فضلت أرشيف بصري مش بوابة.
+      - name: "٢١ب — أوضاع القراءة: قراءة الحالة من الشجرة (بوابة)"
+        timeout-minutes: 30
+        if: always()
+        run: |
+          set -o pipefail
+          trap 'echo "::error::MUJAF-STATE-FAIL at line $LINENO (rc=$?)"' ERR
+          : > ../mujaf_state.log
+          for m in nahari layli anabi; do
+            timeout 600 flutter test integration_test/mushaf_theme_test.dart -d emulator-5554 --dart-define=MUJAF_MODE="$m" --reporter expanded >> ../mujaf_state.log 2>&1 || true
+            if ! grep -q "MUJAF_THEME_BG mode=$m px=" ../mujaf_state.log; then
+              echo "::error::MUJAF-STATE وضع $m ماطبعش اللون المقروء من الشجرة — NOT-MEASURED"
+              tail -30 ../mujaf_state.log || true
+              exit 1
+            fi
+          done
+          ( cd .. && python3 "$GITHUB_WORKSPACE/tools/mujaf_state_gate.py" mujaf_state.log )
+
       - name: Upload the gate log
         if: always()
         timeout-minutes: 5
