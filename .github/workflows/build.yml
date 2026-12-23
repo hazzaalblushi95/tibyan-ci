@@ -1967,26 +1967,16 @@ jobs:
           MODE_FAIL=0
           echo "MUJAF_STEP بداية"
           for mode in nahari layli anabi; do
-            adb shell run-as com.tibyan.app rm -f app_flutter/mujaf_bg.txt >/dev/null 2>&1 || true
-            ( timeout 900 flutter test integration_test/mushaf_theme_test.dart \
-                --dart-define=MUJAF_MODE=$mode -d emulator-5554 \
-                --reporter expanded > ../mujaf_$mode.log 2>&1 ) &
-            RUNPID=$!
-            GOT=""
-            # 900 ثانية مش 300: أول تشغيل بيعمل Gradle build (~95 ثانية) + تثبيت
-            # + تشغيل، فالكتابة بتحصل عند ~302 ثانية (رن 51179091152) — بعد ما
-            # المهلة خلصت بثانيتين.
-            for i in $(seq 1 900); do
-              GOT=$(adb shell run-as com.tibyan.app cat app_flutter/mujaf_bg.txt 2>/dev/null | tr -d '\r' || true)
-              case "$GOT" in mode=*) break ;; esac
-              GOT=""
-              sleep 1
-            done
+            # التست بيصوّر بنفسه على /sdcard — مفيش polling ولا ملف جوّه بيانات
+            # التطبيق (بيتمسح مع الـuninstall اللي flutter test بيعمله).
+            wait "$RUNPID" || true
+            adb pull "/sdcard/mujaf_$mode.png" "../mujaf_$mode.png" >/dev/null 2>&1 || true
+            grep -E 'MUJAF_THEME_BG|MUJAF_SCREENCAP' "../mujaf_$mode.log" | tail -2 || true
+            GOT=$(grep -oE 'MUJAF_THEME_BG mode=[^ ]+ px=#[0-9A-Fa-f]+' "../mujaf_$mode.log" | tail -1)
             if [ -z "$GOT" ]; then
-              echo "::error::MUJAF-THEME الوضع $mode ماكتبش لونه (الملف فاضي بعد ٩٠٠ ثانية)"
-              tail -25 ../mujaf_$mode.log || true
+              echo "::error::MUJAF-THEME الوضع $mode ماتطبعش فيه لون"
+              tail -25 "../mujaf_$mode.log" || true
               MODE_FAIL=1
-              wait "$RUNPID" || true
               continue
             fi
             echo "MUJAF_THEME $GOT"
