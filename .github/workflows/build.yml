@@ -1386,7 +1386,9 @@ jobs:
           # الملف اتغيّر اسمه لـ test/open-defects.txt (23 ديسمبر): العيب بقى له
           # شدة وشرط إغلاق ومين قرر. الخطوة دي كانت لسه بتقرا الاسم القديم
           # فطاحت exit 2 وكل اللي بعدها بقى cascade (رن 51340637763).
-          files=$(awk -F' :: ' '/^test\//{print $1}' test/open-defects.txt | sort -u | tr '\n' ' ')
+          # الصيغة الجديدة: السطر "test: test/x.dart :: اسم" — مش بيبدأ بـtest/
+          # فالنمط القديم /^test\// كان بيرجّع فاضي (رن 51354543383).
+          files=$(awk -F' :: ' '/^test: /{sub(/^test: /,"",$1); print $1}' test/open-defects.txt | sort -u | tr '\n' ' ')
           echo "FILES: $files"
           if [ -z "$files" ]; then echo "::error::open-defects.txt فاضي أو مش مقروء"; exit 1; fi
           flutter test $files --reporter expanded > ../known-reasons.log 2>&1 || true
