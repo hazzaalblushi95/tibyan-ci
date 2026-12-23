@@ -547,6 +547,34 @@ jobs:
           python3 tools/test_gate.py --self-test 2>&1 | tee test-gate-self-test.log
           python3 tools/test_gate.py 2>&1 | tee test-gate.log
 
+      # تقرير headless — مش بوابة. الغرض: الرقم الحقيقي لكام ملف تست مفروض
+      # يشتغل بلا جهاز وكام بينجح منهم. continue-on-error مقصود: ده تقرير
+      # والقرار بعده. التصنيف في tools/headless_report.py مرشّحين مش نتيجة —
+      # الدفعات هنا هي اللي بتحوّلهم لنتيجة.
+      - name: "تقرير headless — كل ملف لوحده (مش بوابة)"
+        timeout-minutes: 45
+        if: always()
+        continue-on-error: true
+        working-directory: src
+        run: |
+          echo "STEP-START headless-report"
+          set -o pipefail
+          python3 tools/headless_report.py --out "$GITHUB_WORKSPACE/headless-report.tsv" --batch 25 \
+            2>&1 | tee headless-report.log
+          wc -l "$GITHUB_WORKSPACE/headless-report.tsv" 2>/dev/null || true
+
+      - name: Upload headless report
+        timeout-minutes: 5
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: headless-report
+          path: |
+            headless-report.tsv
+            src/headless-report.log
+          if-no-files-found: warn
+          retention-days: 30
+
       # كل المستودع: معلومة بس، مش بوابة.
       # رندر إثبات إصلاح الخط (اقتباس القصة + نص الإشعار). مش بوابة: الصور
       # بتترفع كـartifact وخلاص، والبوابة الحقيقية هي Test gate.
