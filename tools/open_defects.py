@@ -14,9 +14,16 @@
 — مش «الملف فاضي» لما السبب يكون إن النمط ماطابقش.
 """
 
+import datetime
+import os
 import sys
 
-FIELDS = ('test', 'severity', 'close', 'age', 'deferred-by')
+# **`owner` و`openedAt` إجباريين** (قرار الأب ٢٤/١٢ ٠٠:٢٧): «معروف» مش
+# «مقبول». بند بلا مالك وبلا تاريخ = طريقة لقبول عطل للأبد.
+FIELDS = ('test', 'severity', 'close', 'age', 'deferred-by', 'owner', 'openedAt')
+STALE_DAYS = 14
+# `OPEN_DEFECTS_TODAY=YYYY-MM-DD` للاختبار؛ وإلا تاريخ اليوم الحقيقي.
+TODAY = os.environ.get('OPEN_DEFECTS_TODAY')
 TEST_LINE = '^test: '
 
 
@@ -61,6 +68,28 @@ def read_open_defects(path):
         for f in FIELDS:
             if not d.get(f):
                 errors.append('العيب المفتوح «%s» ناقصه %s' % (key, f))
+        # **العمر بيتحسب من `openedAt` مش من عدّاد مكتوب بإيد.** `age: 1`
+        # المكتوب مش بيزيد لوحده — يعني بعد شهرين هيقول ١ برضه، و`STALE`
+        # عمره ما هيظهر. العدّاد المكتوب بإيد بيكدب؛ التاريخ بيتقاس.
+        o = (d.get('openedAt') or '').strip()
+        try:
+            opened = datetime.date.fromisoformat(o)
+        except ValueError:
+            if o:
+                errors.append('العيب المفتوح «%s»: openedAt مش تاريخ ISO (%s)' % (key, o))
+            continue
+        today = (datetime.date.fromisoformat(TODAY) if TODAY
+                 else datetime.date.today())
+        real = (today - opened).days
+        d['_age_days'] = real
+        d['_stale'] = real > STALE_DAYS
+        written = (d.get('age') or '').strip()
+        if written.isdigit() and int(written) != real:
+            # **تحذير مش خطأ**: العدّاد المكتوب بإيد بيكدب، والحقيقة هي
+            # `openedAt`. لو خلّيناه خطأ، البوابة تحمرّ تاني يوم على ١٩ بند
+            # من غير إن حد عمل حاجة — واللي بيحمرّ على طول بيتبطّل.
+            stats.setdefault('age_lies', []).append(
+                '%s (مكتوب %s · الحقيقي %d)' % (key, written, real))
     return defects, errors, stats
 
 
@@ -87,8 +116,15 @@ def main(argv):
         d = defects[key]
         print('  [%s] %s' % (d.get('severity', '?'), key))
         print('     close: %s' % d.get('close', '?'))
-        print('     age: %s runs · deferred-by: %s'
-              % (d.get('age', '?'), d.get('deferred-by', '?')))
+        age_days = d.get('_age_days')
+        stale = ' STALE' if d.get('_stale') else ''
+        print('     owner: %s · openedAt: %s · age: %s%s'
+              % (d.get('owner', '?'), d.get('openedAt', '?'),
+                 ('%dd' % age_days) if age_days is not None else '?', stale))
+        print('     deferred-by: %s' % d.get('deferred-by', '?'))
+    for w in stats.get('age_lies', []):
+        print('::warning::OPEN-DEFECTS-AGE-LIES %s — العدّاد المكتوب بإيد بيكدب؛ '
+              'العمر الحقيقي من openedAt' % w)
     for e in errors:
         print('::error::OPEN-DEFECTS %s' % e)
     if stats['test_lines'] == 0:
@@ -96,6 +132,10 @@ def main(argv):
               '— النمط ماطابقش ولا سطر (مش «الملف فاضي»)'
               % (stats['lines'], TEST_LINE, path))
         return 1
+    stale_n = sum(1 for d in defects.values() if d.get('_stale'))
+    print('OPEN-DEFECTS-SUMMARY defects=%d stale_over_%dd=%d owners=%s'
+          % (len(defects), STALE_DAYS, stale_n,
+             ','.join(sorted({d.get('owner', '?') for d in defects.values()}))))
     if errors and '--check' in flags:
         return 1
     return 0
