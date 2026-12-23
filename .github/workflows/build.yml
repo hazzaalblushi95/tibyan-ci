@@ -2213,7 +2213,7 @@ jobs:
             # — الطور بيفضل معروض لحد ما نصوّر، مش لمدة محسوبة.
             : > "../mujaf_shot_$mode.log"
             ( timeout 600 flutter test integration_test/mushaf_theme_test.dart -d emulator-5554 \
-                --dart-define=MUJAF_MODE="$mode" --dart-define=MUJAF_SHOT=1 --reporter expanded \
+                --dart-define=MUJAF_MODE="$mode" --dart-define=MUJAF_SHOT=true --reporter expanded \
                 > "../mujaf_shot_$mode.log" 2>&1 ) &
             TESTPID=$!
             READY=0
