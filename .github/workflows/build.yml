@@ -1378,9 +1378,12 @@ jobs:
         run: |
           echo "STEP-START step-name-unnamed"
           set -uo pipefail
-          files=$(awk -F' :: ' '/^test\//{print $1}' test/known-failures.txt | sort -u | tr '\n' ' ')
+          # الملف اتغيّر اسمه لـ test/open-defects.txt (23 ديسمبر): العيب بقى له
+          # شدة وشرط إغلاق ومين قرر. الخطوة دي كانت لسه بتقرا الاسم القديم
+          # فطاحت exit 2 وكل اللي بعدها بقى cascade (رن 51340637763).
+          files=$(awk -F' :: ' '/^test\//{print $1}' test/open-defects.txt | sort -u | tr '\n' ' ')
           echo "FILES: $files"
-          if [ -z "$files" ]; then echo "::error::known-failures.txt فاضي أو مش مقروء"; exit 1; fi
+          if [ -z "$files" ]; then echo "::error::open-defects.txt فاضي أو مش مقروء"; exit 1; fi
           flutter test $files --reporter expanded > ../known-reasons.log 2>&1 || true
           sz=$(stat -c%s ../known-reasons.log 2>/dev/null || echo 0)
           echo "KNOWN_REASONS bytes=$sz"
