@@ -518,7 +518,7 @@ jobs:
       # وهي مش شغّالة ٤٧٨ ملف. الفجوة دي هي اللي خلّت غلطة توصل للمستخدم.
       # **البوابة بتتولّد، مش مكتوبة بالإيد** (قرار ١٨ ديسمبر): كل `test/**/*_test.dart`
       # ما عدا اللي بيستخدم `toImage`/`matchesGoldenFile` (بيعلّق في الـCI).
-      # الفشل المعروف في `test/known-failures.txt` و**بيصغر ومبيكبرش**.
+      # العيوب المفتوحة في `test/open-defects.txt` (كل بند: شدة · شرط إغلاق · مين قرر).
       - name: Test gate (generated list + known failures)
         timeout-minutes: 150
         continue-on-error: ${{ inputs.gate_mode == 'report' }}
@@ -2135,6 +2135,20 @@ jobs:
       # pump()، والـscreencap من الـhost جوه المدة دي — فمفيش سباق ومفيش ack-file.
       # التست بيطبع `SHOT_READY appearance_menu` ثم بستنى، وبعد الدوسة على
       # «عنابي» بيطبع `SHOT_READY appearance_after` ثم بستنى.
+      # **Preflight**: كل مسار الـCI بيقراه — موجود قبل ما الرن يبدأ.
+      # النهاردة اتغيّر اسم test/known-failures.txt ونسيت خطوة، فطاحت exit 2
+      # بعد 4 دقايق وكل اللي بعدها بقى cascade. القايمة الكاملة بتتطبع.
+      - name: "Preflight — مسارات الـCI موجودة"
+        timeout-minutes: 5
+        if: always()
+        working-directory: src
+        run: |
+          set -o pipefail
+          echo "STEP-START preflight"
+          python3 "$GITHUB_WORKSPACE/tools/ci_preflight.py" \
+            --workflows "$GITHUB_WORKSPACE/.github/workflows" \
+            --root . --repo "$GITHUB_WORKSPACE"
+
       - name: Upload the gate log
         if: always()
         timeout-minutes: 5
