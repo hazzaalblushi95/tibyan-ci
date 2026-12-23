@@ -1967,6 +1967,11 @@ jobs:
           MODE_FAIL=0
           echo "MUJAF_STEP بداية"
           for mode in nahari layli anabi; do
+            # التشغيل نفسه — اتشال بالغلط في تعديل سابق، و set -x هو اللي مسكه.
+            ( timeout 900 flutter test integration_test/mushaf_theme_test.dart \
+                --dart-define=MUJAF_MODE=$mode -d emulator-5554 \
+                --reporter expanded > ../mujaf_$mode.log 2>&1 ) &
+            RUNPID=$!
             # التست بيصوّر بنفسه على /sdcard — مفيش polling ولا ملف جوّه بيانات
             # التطبيق (بيتمسح مع الـuninstall اللي flutter test بيعمله).
             wait "$RUNPID" || true
