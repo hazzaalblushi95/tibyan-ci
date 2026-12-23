@@ -2037,6 +2037,31 @@ jobs:
           done
           ( cd .. && python3 "$GITHUB_WORKSPACE/tools/mujaf_state_gate.py" mujaf_state.log )
 
+      # **بوابة بصمة التوقيع** (قرار الأب ١١:٣٧): تسجيل جوجل مش شغّال لأن بصمة
+      # التوقيع مش مسجّلة في Firebase. الفحص ده بيقيس السبب نفسه: SHA-1/SHA-256
+      # **من شهادة الـAPK النهائي** (مش من الـkeystore) مقابل اللي مسجّل في
+      # Firebase، + تطابق package_name/client_id في google-services.json.
+      # صفر أجهزة، وحتمي. القيم المسجّلة في `firebase-fingerprints.json`؛
+      # لو الملف ناقص أو فاضي = NOT-MEASURED = فشل (مش نجاح).
+      - name: "بوابة بصمة التوقيع مقابل Firebase"
+        timeout-minutes: 15
+        working-directory: src
+        run: |
+          set -o pipefail
+          trap 'echo "::error::FINGERPRINT-FAIL at line $LINENO (rc=$?)"' ERR
+          APK_ARGS=""
+          for APK in build/app/outputs/flutter-apk/app-arm64-v8a-release.apk build/app/outputs/flutter-apk/app-x86_64-release.apk; do
+            [ -f "$APK" ] || continue
+            APK_ARGS="$APK_ARGS --apk $APK"
+          done
+          if [ -z "$APK_ARGS" ]; then
+            echo "::error::FINGERPRINT NOT-MEASURED — مفيش APK مبني"
+            exit 1
+          fi
+          python3 "$GITHUB_WORKSPACE/tools/fingerprint_gate.py" $APK_ARGS \
+            --expected "$GITHUB_WORKSPACE/firebase-fingerprints.json" \
+            --google-services android/app/google-services.json
+
       - name: Upload the gate log
         if: always()
         timeout-minutes: 5
