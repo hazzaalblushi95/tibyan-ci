@@ -526,6 +526,11 @@ jobs:
         run: |
           set -o pipefail
           # البوابة تختبر نفسها الأول: لو ماتحمرّش على known-blocker تبقى مش بوابة.
+          # تشخيص CairoNibras: التست بيقول «معلن في pubspec ومش موجود على
+          # القرص». السطور دي بتحسم الاتجاه: الملف في الشجرة وقت التست ولا لأ.
+          echo "CAIRO-DIR $(ls -d assets/fonts/CairoNibras 2>/dev/null || echo MISSING)"
+          ls -l assets/fonts/CairoNibras/ 2>/dev/null | head -8 || echo "CAIRO-FILES none"
+          grep -c 'CairoNibras' pubspec.yaml | sed 's/^/CAIRO-PUBSPEC-LINES /'
           python3 tools/test_gate.py --self-test 2>&1 | tee test-gate-self-test.log
           python3 tools/test_gate.py 2>&1 | tee test-gate.log
 
