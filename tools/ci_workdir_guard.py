@@ -20,7 +20,7 @@ import yaml
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORKFLOW = os.path.join(ROOT, '.github', 'workflows', 'build.yml')
 JOBS = ('device-gate', 'build-apk')
-NEEDS_SRC = re.compile(r'\b(flutter|dart|pub)\b')
+NEEDS_SRC = re.compile(r'(^|[\s|&;(])(flutter|dart|pub)[ \t]', re.M)
 
 
 def main() -> int:
