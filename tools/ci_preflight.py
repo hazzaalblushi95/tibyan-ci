@@ -30,6 +30,8 @@ TOKEN_ASSETS = re.compile(r'(?<![\w/.-])(assets/[A-Za-z0-9_./-]+)')
 # مسارات بنكتبها في الرسائل أو التعليقات ومش لازم توجد كملفات
 SKIP_SUFFIX = ('.dart.bak',)
 SKIP_CONTAINS = ('${', '$GITHUB', '*.', 'XXXX')
+# مخرجات تشغيل مش أصول: مجلد فشل الـgoldens بيتولد وقت flutter test.
+SKIP_PREFIX = ('test/goldens/failures',)
 
 
 def main(argv):
@@ -55,6 +57,10 @@ def main(argv):
     for f in files:
         with open(f, encoding='utf-8', errors='replace') as fh:
             for line in fh:
+                # التعليقات مش مراجع: ذكر مسار في تعليق مش نداء عليه،
+                # والفحص كان بيطلّع نتيجة كاذبة على تعليق في build.yml.
+                if line.lstrip().startswith('#'):
+                    continue
                 pats = (TOKEN, TOKEN_ASSETS) if a.include_assets else (TOKEN,)
                 for m in (mm for pat in pats for mm in pat.finditer(line)):
                     tok = m.group(1).rstrip('.,:;)')
@@ -64,6 +70,8 @@ def main(argv):
                         continue
                     if tok.endswith('_') or tok.endswith('/'):
                         continue  # بادئة نمط مش مسار
+                    if any(tok.startswith(pp) for pp in SKIP_PREFIX):
+                        continue  # مخرج تشغيل
                     refs.setdefault(tok, set()).add(os.path.basename(f))
 
     checked, missing = 0, []
