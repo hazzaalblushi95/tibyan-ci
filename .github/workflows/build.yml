@@ -1243,7 +1243,9 @@ jobs:
   # شاشة القبلة مالهاش شريط تنقّل، فتلات دوسات ورا بعض ما غيّروش الشاشة.
   device-gate:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    # 150 دقيقة مابقتش كفاية بعد ما زادت الخطوات: رن 51314704012 مات بالوقت
+    # عند خطوة اللقطات قبل ما تشتغل. 240 عشان الخطوات الجديدة تلحق.
+    timeout-minutes: 240
     env:
       SOURCE_REF: ${{ inputs.source_ref || 'main' }}
       ASSETS_TAG: ${{ inputs.assets_tag || 'assets-v1' }}
@@ -2027,6 +2029,7 @@ jobs:
         run: |
           set -o pipefail
           trap 'echo "::error::MUJAF-STATE-FAIL at line $LINENO (rc=$?)"' ERR
+          echo "STEP-START mujaf-state" 
           : > ../mujaf_state.log
           for m in nahari layli anabi; do
             timeout 600 flutter test integration_test/mushaf_theme_test.dart -d emulator-5554 --dart-define=MUJAF_MODE="$m" --reporter expanded >> ../mujaf_state.log 2>&1 || true
@@ -2087,6 +2090,7 @@ jobs:
         run: |
           set -o pipefail
           trap 'echo "::error::APPEARANCE-SHOT-FAIL at line $LINENO (rc=$?)"' ERR
+          echo "STEP-START appearance-shots" 
           ( timeout 900 flutter test integration_test/appearance_shot_test.dart -d emulator-5554 --reporter expanded > ../appearance.log 2>&1 & ) || true
           for i in 0 1 2; do
             shot=0
