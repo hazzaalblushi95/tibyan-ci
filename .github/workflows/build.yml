@@ -2066,6 +2066,15 @@ jobs:
           python3 "$GITHUB_WORKSPACE/tools/fingerprint_gate.py" $APK_ARGS \
             --expected "$GITHUB_WORKSPACE/firebase-fingerprints.json" \
             --google-services android/app/google-services.json
+          # **بند حجم مش بند عيب**: CairoNibras مش مستخدم في أي شاشة (صفر
+          # fontFamily). الفحص ده بيقول **حجم** — لو شايعه يروح مع شغل
+          # تصغير الحزمة، مش مع الحقوق.
+          for APK in build/app/outputs/flutter-apk/*.apk; do
+            [ -f "$APK" ] || continue
+            N=$(unzip -l "$APK" | grep -c 'CairoNibras' || true)
+            B=$(unzip -l "$APK" | grep 'CairoNibras' | awk '{s+=$1} END {print s+0}')
+            echo "APK-ASSET CairoNibras in $(basename "$APK"): files=$N bytes=${B:-0}"
+          done
 
       # **لقطات قايمة المظهر**: انتظار بزمن حقيقي (`Future.delayed` ٤ث) مش
       # pump()، والـscreencap من الـhost جوه المدة دي — فمفيش سباق ومفيش ack-file.
