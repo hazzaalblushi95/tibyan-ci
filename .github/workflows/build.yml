@@ -1924,7 +1924,7 @@ jobs:
                 # للطور اللي بعده. من غير السطر ده الطور بيتقفل فورًا وكل
                 # اللقطات بتصوّر نفس الإطار (رن 51420760777: خمسة بنفس
                 # 2b3a330c… و READER_HOLD start/end بفارق ٨ ميكروثانية).
-                adb shell run-as com.tibyan.app sh -c "echo ok > code_cache/ack_$phase" \
+                adb shell run-as com.tibyan.app sh -c "echo ok > app_flutter/itest/ack_$phase" \
                   || echo "::warning::READER-ACK-WRITE فشل للطور $phase"
                 adb shell pidof com.tibyan.app 2>/dev/null | tr -d '\r' >> ../pid-a.txt || true
                 shot=1
@@ -2193,53 +2193,43 @@ jobs:
           # رن 51411428843: `mujaf_*.png` طلعت شاشة أندرويد الرئيسية + «Allow
           # تبيان to send you notifications?». المنح مرة واحدة بيمنع الديالوج.
           adb shell pm grant com.tibyan.app android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
-          for spec in "nahari 1 0" "layli 2 0" "anabi 2 1"; do
-            set -- $spec
-            mode=$1; tm=$2; ac=$3
-            adb shell am force-stop com.tibyan.app >/dev/null 2>&1 || true
-            sleep 1
-            # **دمج مش استبدال**: `cat >` كان بيكتب الملف كامل، وفيه
-            # `flutter.guestMode` اللي بوابة الإقلاع بتقراه (main.dart:120)،
-            # فالتطبيق كان بيقلع على شاشة الدخول — لقطتين بنفس البايتات
-            # (1089795) و#F8EEDA في الوضعين الغامقين. رن 51398432108.
-            adb shell run-as com.tibyan.app cat shared_prefs/FlutterSharedPreferences.xml 2>/dev/null | tr -d '\r' > /tmp/prefs-in.xml || true
-            python3 "$GITHUB_WORKSPACE/tools/mujaf_prefs_merge.py" --in /tmp/prefs-in.xml --out /tmp/prefs.xml --theme "$tm" --accent "$ac" \
-              || { echo "::error::MUJAF-PREFS-MERGE فشل للوضع $mode"; MODE_FAIL=1; continue; }
-            adb shell "run-as com.tibyan.app sh -c 'cat > shared_prefs/FlutterSharedPreferences.xml'" < /tmp/prefs.xml || true
-            BACK=$(adb shell run-as com.tibyan.app cat shared_prefs/FlutterSharedPreferences.xml 2>/dev/null | tr -d '\r' || true)
-            echo "MUJAF_PREFS $mode themeMode=$tm accent=$ac"
-            if ! printf '%s' "$BACK" | grep -q "flutter.themeMode\" value=\"$tm\""; then
-              echo "::error::MUJAF-PREFS الوضع $mode — themeMode=$tm ماتكتبش. الملف: $(printf '%s' "$BACK" | tr '\n' ' ' | cut -c1-200)"
+          for mode in nahari layli anabi; do
+            # **التصوير على شاشة المصحف نفسها** (قرار الأب): monkey بيفتح
+            # **الرئيسية**، فرن 51420760777 قاس خلفية الرئيسية وسمّاها «الوضع»
+            # — والأرقام طلعت صح بالصدفة لأن الرئيسية كمان خلفيتها p.bg من
+            # نفس البالِت. القياس على شاشة مش المصحف مش دليل على المصحف.
+            # mushaf_theme_test بيفتح MushafScreen فعلًا. بـMUJAF_SHOT=1
+            # بيطبع MUJAF_THEME_BG وبعدها بيقف مستني code_cache/ack_mujaf_<mode>
+            # — الطور بيفضل معروض لحد ما نصوّر، مش لمدة محسوبة.
+            : > "../mujaf_shot_$mode.log"
+            ( timeout 600 flutter test integration_test/mushaf_theme_test.dart -d emulator-5554 \
+                --dart-define=MUJAF_MODE="$mode" --dart-define=MUJAF_SHOT=1 --reporter expanded \
+                > "../mujaf_shot_$mode.log" 2>&1 ) &
+            TESTPID=$!
+            READY=0
+            for i in $(seq 1 240); do
+              if grep -q "MUJAF_THEME_BG mode=$mode" "../mujaf_shot_$mode.log" 2>/dev/null; then
+                READY=1; break
+              fi
+              sleep 1
+            done
+            if [ "$READY" != 1 ]; then
+              echo "::error::MUJAF-SHOT الوضع $mode — التست ماطبعش MUJAF_THEME_BG (مفيش شاشة مصحف تقاس)"
+              tail -30 "../mujaf_shot_$mode.log" || true
               MODE_FAIL=1
+              wait "$TESTPID" || true
               continue
             fi
-            if ! printf '%s' "$BACK" | grep -q "flutter.accent\" value=\"$ac\""; then
-              echo "::error::MUJAF-PREFS الوضع $mode — accent=$ac ماتكتبش"
-              MODE_FAIL=1
-              continue
-            fi
-            # **بوابة الإقلاع لازم تفضل مفتوحة**: من غيرها التطبيق بيقلع على
-            # شاشة الدخول والقياس بيقيس شاشة تانية.
-            if ! printf '%s' "$BACK" | grep -q 'flutter.guestMode" value="true"'; then
-              echo "::error::MUJAF-PREFS الوضع $mode — guestMode مش مفتوح، التطبيق هيقف على بوابة الدخول والقياس باطل"
-              MODE_FAIL=1
-              continue
-            fi
-            adb shell monkey -p com.tibyan.app -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
-            sleep 12
-            assert_app || { echo "::error::MUJAF-FOCUS الوضع $mode — التطبيق مش في المقدمة، القياس باطل"; MODE_FAIL=1; continue; }
+            grep -E "MUJAF_THEME_BG|MUJAF_THEME_PROBE" "../mujaf_shot_$mode.log" | head -5 || true
+            assert_app || { echo "::error::MUJAF-FOCUS الوضع $mode — التطبيق مش في المقدمة، القياس باطل"; MODE_FAIL=1; wait "$TESTPID" || true; continue; }
             adb exec-out screencap -p > "../mujaf_$mode.png" || true
+            adb shell run-as com.tibyan.app sh -c "echo ok > app_flutter/ack_mujaf_$mode" \
+              || echo "::warning::MUJAF-ACK-WRITE فشل للوضع $mode"
+            wait "$TESTPID" || true
             SZ=$(stat -c%s "../mujaf_$mode.png" 2>/dev/null || echo 0)
             echo "MUJAF_SHOT $mode bytes=$SZ"
             [ "$SZ" -gt 10000 ] || { echo "::error::MUJAF-SHOT لقطة $mode ناقصة (bytes=$SZ)"; MODE_FAIL=1; }
             adb shell am force-stop com.tibyan.app >/dev/null 2>&1 || true
-            GONE=""
-            for i in $(seq 1 20); do
-              GONE=$(adb shell pidof com.tibyan.app 2>/dev/null | tr -d '\r' || true)
-              [ -z "$GONE" ] && break
-              sleep 1
-            done
-            [ -z "$GONE" ] || { echo "::error::MUJAF-STOP التطبيق لسه شغّال بعد $mode (pid=$GONE)"; MODE_FAIL=1; }
           done
           [ "$MODE_FAIL" -eq 0 ] || echo "::error::MUJAF-MODES فيه وضع فشل قبل الفحص"
           ( cd .. && python3 "$GITHUB_WORKSPACE/tools/mujaf_mode_gate.py" \
