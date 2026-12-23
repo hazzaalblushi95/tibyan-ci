@@ -1778,6 +1778,23 @@ jobs:
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
           command -v adb >/dev/null 2>&1 || { echo "::error::ADB-MISSING مش موجود على PATH ($PATH) — القياس ده مش هيتقاس"; exit 1; }
           echo "ADB $(command -v adb) version=$(adb version 2>/dev/null | head -1)"
+          # **الشاشة اللي بنصوّرها لازم تكون التطبيق.** رن 51411428843 صوّر
+          # شريط الإشعارات (appearance) وشاشة أندرويد الرئيسية مع ديالوج إذن
+          # (mujaf) وسماها «الوضع»، وبوابة البكسل قالت «اللون غلط» — وكانت
+          # صادقة، بس اللي قدامها مش التطبيق. الحارس ده بيفشل باسمه بدل ما
+          # تصوّر شاشة تانية وتتحسب قياس.
+          assert_app() {
+            adb shell cmd statusbar collapse >/dev/null 2>&1 || true
+            for _i in 1 2 3 4 5 6 7 8 9 10; do
+              FOCUS=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -d '\r' || true)
+              case "$FOCUS" in
+                *com.tibyan.app*) echo "FOCUS-APP $FOCUS"; return 0 ;;
+              esac
+              sleep 1
+            done
+            echo "::error::FOCUS-NOT-APP ${FOCUS:-none} — الشاشة اللي قدامنا مش التطبيق، وأي لقطة هنا مش دليل"
+            return 1
+          }
           # screencap بيفشل بصوت: `|| true` كانت بتحوّل فشل adb لـ«لقطة فاضية»
           # والرسالة اللي بتطلع بتتهم الصورة مش الأمر.
           ( timeout 900 flutter test integration_test/appearance_shot_test.dart -d emulator-5554 --reporter expanded > ../appearance.log 2>&1 & ) || true
@@ -1792,6 +1809,7 @@ jobs:
                 # الشجرة مختلفة — يعني الالتقاط جرى قبل ما الإطار يتغيّر.
                 # بنعيد لحد ٣ مرات لو الـmd5 زي اللي قبله، وبعدها البوابة
                 # في الآخر هي اللي تفشل — مش تحذير.
+                assert_app || { echo "::error::APPEARANCE-SHOT الوضع $i — التطبيق مش في المقدمة، اللقطة مش دليل"; exit 1; }
                 for attempt in 1 2 3; do
                   if ! adb exec-out screencap -p > "../appearance_mode_$i.png"; then
                     echo "::error::APPEARANCE-SHOT screencap فشل للوضع $i — الأمر نفسه رجع خطأ مش الصورة"; exit 1
@@ -2143,6 +2161,27 @@ jobs:
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
           command -v adb >/dev/null 2>&1 || { echo "::error::ADB-MISSING مش موجود على PATH ($PATH) — القياس ده مش هيتقاس"; exit 1; }
           echo "ADB $(command -v adb) version=$(adb version 2>/dev/null | head -1)"
+          # **الشاشة اللي بنصوّرها لازم تكون التطبيق.** رن 51411428843 صوّر
+          # شريط الإشعارات (appearance) وشاشة أندرويد الرئيسية مع ديالوج إذن
+          # (mujaf) وسماها «الوضع»، وبوابة البكسل قالت «اللون غلط» — وكانت
+          # صادقة، بس اللي قدامها مش التطبيق. الحارس ده بيفشل باسمه بدل ما
+          # تصوّر شاشة تانية وتتحسب قياس.
+          assert_app() {
+            adb shell cmd statusbar collapse >/dev/null 2>&1 || true
+            for _i in 1 2 3 4 5 6 7 8 9 10; do
+              FOCUS=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -d '\r' || true)
+              case "$FOCUS" in
+                *com.tibyan.app*) echo "FOCUS-APP $FOCUS"; return 0 ;;
+              esac
+              sleep 1
+            done
+            echo "::error::FOCUS-NOT-APP ${FOCUS:-none} — الشاشة اللي قدامنا مش التطبيق، وأي لقطة هنا مش دليل"
+            return 1
+          }
+          # **إذن الإشعارات بيتسأل عند أول فتح**، وديالوجه بيغطي الشاشة —
+          # رن 51411428843: `mujaf_*.png` طلعت شاشة أندرويد الرئيسية + «Allow
+          # تبيان to send you notifications?». المنح مرة واحدة بيمنع الديالوج.
+          adb shell pm grant com.tibyan.app android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
           for spec in "nahari 1 0" "layli 2 0" "anabi 2 1"; do
             set -- $spec
             mode=$1; tm=$2; ac=$3
@@ -2177,6 +2216,7 @@ jobs:
             fi
             adb shell monkey -p com.tibyan.app -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
             sleep 12
+            assert_app || { echo "::error::MUJAF-FOCUS الوضع $mode — التطبيق مش في المقدمة، القياس باطل"; MODE_FAIL=1; continue; }
             adb exec-out screencap -p > "../mujaf_$mode.png" || true
             SZ=$(stat -c%s "../mujaf_$mode.png" 2>/dev/null || echo 0)
             echo "MUJAF_SHOT $mode bytes=$SZ"
@@ -2339,14 +2379,30 @@ jobs:
           # المتكررة معناها إن الالتقاط سبق الرسم (رن 51398432108:
           # `appearance_mode_0` و`_1` نفس البايتات والحالة في الشجرة مختلفة).
           # التحذير بيعدّي والفشل بيمنع — فبقى فشل.
-          DUP=$(sort /tmp/shot-md5.txt | awk '{print $1}' | uniq -d || true)
-          for h in $DUP; do
-            echo "::error::SHOT-DUP md5=$h — نفس اللقطة في: $(grep "^$h " /tmp/shot-md5.txt | awk '{print $2}' | tr '\n' ' ')"
-            BAD=$((BAD+1))
-          done
-          echo "SHOT-PRECHECK present=$N bad=$BAD dup=${DUP:-none}"
+          echo "SHOT-PRECHECK present=$N bad=$BAD"
           [ "$N" -gt 0 ] || { echo "::error::SHOT-PRECHECK مفيش ولا لقطة على القرص — الرفع هيفضل فاضي"; exit 1; }
           [ "$BAD" -eq 0 ] || exit 1
+
+      # **SHOT-DISTINCT**: `SHOT-PRECHECK` بيسأل «الصورة موجودة؟»، ده بيسأل
+      # «الصورة بتقول حاجة؟». رن 51411428843 عدّى الـprecheck بـpresent=12
+      # bad=0 وفيه التلاتة بتوع appearance بنفس الـmd5 (شريط إشعارات) وأربعة
+      # من الخمسة بتوع القارئ بنفس الـmd5 (إطار واحد). المجموعات هي الادعاء:
+      # جوه المجموعة كل لقطة لازم تختلف عن التانية، وإلا fail بالاسم.
+      - name: "SHOT-DISTINCT — اللقطات اللي المفروض تختلف"
+        timeout-minutes: 5
+        if: always()
+        run: |
+          set -o pipefail
+          echo "STEP-START shot-distinct"
+          if [ ! -s /tmp/shot-md5.txt ]; then
+            echo "::error::SHOT-DISTINCT مفيش جدول md5 (/tmp/shot-md5.txt) — خطوة التأكيد اللي قبله ماشتغلتش"
+            exit 1
+          fi
+          python3 "$GITHUB_WORKSPACE/tools/shot_distinct.py" --md5 /tmp/shot-md5.txt \
+            --group appearance=appearance_mode_0.png,appearance_mode_1.png,appearance_mode_2.png \
+            --group reader=reader_open.png,reader_jump.png,reader_zoom.png,reader_missing.png,reader_unsupported.png \
+            --group mujaf=mujaf_nahari.png,mujaf_layli.png,mujaf_anabi.png \
+            || { echo "::error::SHOT-DISTINCT فشل — لقطات مكررة: الصور مش بتقول حاجة"; exit 1; }
 
       - name: Upload the gate log
         if: always()
