@@ -3221,27 +3221,49 @@ jobs:
             #      قبل الدوسة — ضغطة على شاشة لسه بترسم بتضيع.
             #   ٢) دوسة تانية واحدة بس لو الأولى ضاعت (بعد ما نسكن تاني).
             #   ٣) والنتيجة **FLAKY** صريحة: النجاح مايتحسبش دليل.
-            settle() {  # عدد الإطارات — 0 لما لقطتين ورا بعض يتطابقوا
-              local prev="" cur n
+            # **`SETTLE timeout` نتيجة مش «كمّل وادوس»** (الأب ٢٤/١٢ ٠٠:٠٠):
+            # أي شاشة فيها حركة دائمة (مؤشر بيرمش · spinner · أنيميشن) الـmd5
+            # بتاعها مش بيتكرر أبدًا ⇒ settle كان هيفضل timeout للأبد، وده عيب
+            # في الفحص مش في التطبيق. فالتلاتة:
+            #   ١) بنقارن **شريط المحتوى (٢٠٪..٨٠٪ من الارتفاع)** مش الإطار كله
+            #      — شريط الحالة والـapp bar والساعة بيتغيّروا كل ثانية.
+            #   ٢) **٣ إطارات متتالية** متطابقة، مش اتنين.
+            #   ٣) فشل الـsettle = **عطل مسمّى** `settle:timeout`، والدوسة بعده
+            #      نتيجتها **مش دليل** حتى لو نجحت.
+            settle() {  # عدد الإطارات — 0 سكنت · 1 لسه بتتحرك
+              local need=3 prev="" cur n hits=0 w h y1 y2 off len
               for n in $(seq 1 "$1"); do
-                adb exec-out screencap -p > /tmp/settle.png 2>/dev/null || return 1
-                cur=$(md5of /tmp/settle.png)
-                if [ -n "$prev" ] && [ "$prev" = "$cur" ]; then
-                  echo "SETTLE ok after ${n} frames md5=${cur:0:8}"
+                adb exec-out screencap > /tmp/s.raw 2>/dev/null || return 1
+                w=$(od -An -tu4 -N4 /tmp/s.raw | tr -d ' ')
+                h=$(od -An -tu4 -j4 -N4 /tmp/s.raw | tr -d ' ')
+                case "$w" in ''|*[!0-9]*) echo "SETTLE no frame"; return 1 ;; esac
+                y1=$(( h * 20 / 100 )); y2=$(( h * 80 / 100 ))
+                off=$(( 12 + y1 * w * 4 )); len=$(( (y2 - y1) * w * 4 ))
+                dd if=/tmp/s.raw bs=1 skip=$off count=$len 2>/dev/null > /tmp/s.band || return 1
+                cur=$(md5of /tmp/s.band)
+                if [ "$cur" = "$prev" ]; then hits=$((hits + 1)); else hits=0; fi
+                if [ "$hits" -ge $(( need - 1 )) ]; then
+                  echo "SETTLE ok after ${n} frames band_md5=${cur:0:8} size=${w}x${h}"
                   return 0
                 fi
                 prev="$cur"
                 sleep 2
               done
-              echo "SETTLE timeout — الشاشة لسه بتتحرك بعد $1 إطار"
+              echo "SETTLE timeout — محتوى الشاشة لسه بيتغيّر بعد $1 إطار (شريط ٢٠-٨٠٪)"
               return 1
             }
             WIRD_XY="${WIRD_XY:-270 520}"
-            settle 10 || true
+            WIRD_SETTLED=no
+            if settle 12; then
+              WIRD_SETTLED=yes
+            else
+              echo "::error::SETTLE timeout on home-grid قبل دوسة الورد — الشاشة مش ساكنة، فنتيجة الدوسة مش دليل"
+              GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("settle:timeout")
+            fi
             BEFORE=$(md5of shot-40-home-grid.png 2>/dev/null || echo none)
             WIRD_CHANGED=no
             for wtap in 1 2; do
-              echo "WIRD tap #$wtap at $WIRD_XY"
+              echo "WIRD tap #$wtap at $WIRD_XY (settled=$WIRD_SETTLED)"
               tapxy $WIRD_XY || true
               sleep 8
               shot shot-41-wird.png || true
@@ -3250,7 +3272,9 @@ jobs:
               echo "WIRD tap #$wtap did not change the screen (md5 ${AFTER:0:8})"
               settle 6 || true
             done
-            if [ "$WIRD_CHANGED" = "yes" ]; then
+            if [ "$WIRD_SETTLED" != "yes" ]; then
+              echo "WIRD NOT-EVIDENCE — الشاشة مكانتش ساكنة قبل الدوسة (changed=$WIRD_CHANGED) — النتيجة دي ماتتحسبش"
+            elif [ "$WIRD_CHANGED" = "yes" ]; then
               echo "WIRD FLAKY-PASS (not evidence) md5 ${BEFORE:0:8}->${AFTER:0:8}"
             else
               echo "::error::WIRD FLAKY — الشاشة ماتغيّرتش بعد دوسة $WIRD_XY ×٢ والشاشة كانت ساكنة قبلها — عطل متذبذب مش ثابت"
