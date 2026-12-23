@@ -1961,6 +1961,7 @@ jobs:
         working-directory: src
         run: |
           set -o pipefail
+          trap 'echo "::error::MUJAF-FAIL at line $LINENO (rc=$?)"; exit 1' ERR
           echo "MUJAF_STEP بداية"
           for mode in nahari layli anabi; do
             adb shell run-as com.tibyan.app rm -f app_flutter/mujaf_bg.txt >/dev/null 2>&1 || true
