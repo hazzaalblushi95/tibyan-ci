@@ -20,8 +20,13 @@ import sys
 
 # **`owner` و`openedAt` إجباريين** (قرار الأب ٢٤/١٢ ٠٠:٢٧): «معروف» مش
 # «مقبول». بند بلا مالك وبلا تاريخ = طريقة لقبول عطل للأبد.
-FIELDS = ('test', 'severity', 'close', 'age', 'deferred-by', 'owner', 'openedAt')
+FIELDS = ('test', 'severity', 'close', 'age', 'deferred-by', 'owner',
+          'openedAt', 'deferredUntil')
+# **ميعاد لكل بند، مش تاريخ واحد مشترك** (قرار الأب ٢٤/١٢ ٠٠:٢٨): الـ١٩
+# كلهم `openedAt` واحد ⇒ بـ١٤ يوم كانوا هيبقوا STALE في **يوم واحد**، ودفعة
+# تحذيرات مرة واحدة أسهل في التجاهل من تحذير بيظهر واحد واحد.
 STALE_DAYS = 14
+DUE_SOON_DAYS = 3
 # `OPEN_DEFECTS_TODAY=YYYY-MM-DD` للاختبار؛ وإلا تاريخ اليوم الحقيقي.
 TODAY = os.environ.get('OPEN_DEFECTS_TODAY')
 TEST_LINE = '^test: '
@@ -82,7 +87,21 @@ def read_open_defects(path):
                  else datetime.date.today())
         real = (today - opened).days
         d['_age_days'] = real
-        d['_stale'] = real > STALE_DAYS
+        # **الحكم على الميعاد الفردي** (`deferredUntil`)، والتأخر بعده = STALE.
+        du = (d.get('deferredUntil') or '').strip()
+        try:
+            due = datetime.date.fromisoformat(du)
+        except ValueError:
+            if du:
+                errors.append('العيب المفتوح «%s»: deferredUntil مش تاريخ ISO (%s)' % (key, du))
+            due = None
+        if due is not None:
+            d['_days_left'] = (due - today).days
+            d['_stale'] = d['_days_left'] < 0
+            d['_due_soon'] = 0 <= d['_days_left'] <= DUE_SOON_DAYS
+        else:
+            d['_stale'] = real > STALE_DAYS
+            d['_due_soon'] = False
         written = (d.get('age') or '').strip()
         if written.isdigit() and int(written) != real:
             # **تحذير مش خطأ**: العدّاد المكتوب بإيد بيكدب، والحقيقة هي
@@ -117,10 +136,19 @@ def main(argv):
         print('  [%s] %s' % (d.get('severity', '?'), key))
         print('     close: %s' % d.get('close', '?'))
         age_days = d.get('_age_days')
-        stale = ' STALE' if d.get('_stale') else ''
-        print('     owner: %s · openedAt: %s · age: %s%s'
+        left = d.get('_days_left')
+        if d.get('_stale'):
+            state = ' STALE (%dd late)' % abs(left) if left is not None else ' STALE'
+        elif d.get('_due_soon'):
+            state = ' DUE in %dd' % left
+        elif left is not None:
+            state = ' due in %dd' % left
+        else:
+            state = ''
+        print('     owner: %s · openedAt: %s · age: %s · deferredUntil: %s%s'
               % (d.get('owner', '?'), d.get('openedAt', '?'),
-                 ('%dd' % age_days) if age_days is not None else '?', stale))
+                 ('%dd' % age_days) if age_days is not None else '?',
+                 d.get('deferredUntil', '?'), state))
         print('     deferred-by: %s' % d.get('deferred-by', '?'))
     for w in stats.get('age_lies', []):
         print('::warning::OPEN-DEFECTS-AGE-LIES %s — العدّاد المكتوب بإيد بيكدب؛ '
@@ -133,8 +161,9 @@ def main(argv):
               % (stats['lines'], TEST_LINE, path))
         return 1
     stale_n = sum(1 for d in defects.values() if d.get('_stale'))
-    print('OPEN-DEFECTS-SUMMARY defects=%d stale_over_%dd=%d owners=%s'
-          % (len(defects), STALE_DAYS, stale_n,
+    soon_n = sum(1 for d in defects.values() if d.get('_due_soon'))
+    print('OPEN-DEFECTS-SUMMARY defects=%d stale=%d due_within_%dd=%d owners=%s'
+          % (len(defects), stale_n, DUE_SOON_DAYS, soon_n,
              ','.join(sorted({d.get('owner', '?') for d in defects.values()}))))
     if errors and '--check' in flags:
         return 1
