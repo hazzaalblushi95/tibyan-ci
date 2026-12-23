@@ -1766,6 +1766,15 @@ jobs:
                   echo "APPEARANCE-SHOT retry mode=$i attempt=$attempt md5=$NEW نفس اللي قبله — اللقطة سبقت الرسم"
                   sleep 2
                 done
+                # **المحاولة التالتة بنفس الـmd5 = فشل، مش قبول** (قرار الأب):
+                # إعادة المحاولة بتدّي **الرسم** فرصة، مش بتدّي **التطابق**
+                # فرصة. لو الحالة في الشجرة اتغيّرت والبايتات ما اتغيّرتش بعد
+                # ٣ محاولات، يبقى ده عيب حقيقي في التطبيق أو في الـharness —
+                # مش سوء حظ، ومش لقطة تتقبل.
+                if [ -n "$PREV" ] && [ "$NEW" = "$PREV" ]; then
+                  echo "::error::APPEARANCE-SHOT mode=$i نفس md5=$NEW بعد ٣ محاولات — الرسم مش بيتغيّر مع تغيّر الحالة، ده عيب في التطبيق أو الـharness مش سوء حظ"
+                  exit 1
+                fi
                 PREV=$NEW
                 echo "APPEARANCE-SHOT mode=$i bytes=$(stat -c%s "../appearance_mode_$i.png") md5=$NEW attempt=$attempt run=$GITHUB_RUN_ID"
                 shot=1
