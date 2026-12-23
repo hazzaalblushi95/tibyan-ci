@@ -2149,6 +2149,33 @@ jobs:
             --workflows "$GITHUB_WORKSPACE/.github/workflows" \
             --root . --repo "$GITHUB_WORKSPACE"
 
+      # **مسارات assets/ بعد الطبقات**: قبل setup-assets مش موجودة، فحصها بدري
+      # بيطلّع نتائج كاذبة. هنا الطبقات اتطبّقت، فأي مسار ناقص = فشل في ثانية
+      # بدل ما البناء يفشل بعد 40 دقيقة.
+      - name: "Preflight — مسارات assets بعد الطبقات"
+        timeout-minutes: 5
+        if: always()
+        working-directory: src
+        run: |
+          set -o pipefail
+          echo "STEP-START preflight-assets"
+          python3 "$GITHUB_WORKSPACE/tools/ci_preflight.py" \
+            --workflows "$GITHUB_WORKSPACE/.github/workflows" \
+            --root . --repo "$GITHUB_WORKSPACE" --include-assets
+
+      # **الـ38 workflow التاني**: مش في مسار التسليم، فتحذير مش فشل — بس
+      # التحذير بيتكتب في ملخص الرن (GITHUB_STEP_SUMMARY) مش مدفون في اللوج.
+      - name: "Preflight — باقي الـworkflows (تحذير)"
+        timeout-minutes: 5
+        if: always()
+        working-directory: src
+        run: |
+          set -o pipefail
+          echo "STEP-START preflight-other-workflows"
+          python3 "$GITHUB_WORKSPACE/tools/ci_preflight.py" \
+            --workflows "$GITHUB_WORKSPACE/.github/workflows" \
+            --root . --repo "$GITHUB_WORKSPACE" --all-workflows --warn-only
+
       - name: Upload the gate log
         if: always()
         timeout-minutes: 5

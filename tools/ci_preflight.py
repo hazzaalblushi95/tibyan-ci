@@ -25,6 +25,8 @@ import sys
 # الشجرة قبل setup-assets)، وتوكن زي test/qiraat_ بادئة نمط مش مسار —
 # الاتنين كانوا بيطلّعوا 45 نتيجة كاذبة تغرق الحقيقي.
 TOKEN = re.compile(r'(?<![\w/.-])((?:test|tools)/[A-Za-z0-9_./\u0600-\u06FF-]+)')
+# مسارات assets/ بتتحقق بعد setup-assets (قبل كده مش موجودة اصلًا).
+TOKEN_ASSETS = re.compile(r'(?<![\w/.-])(assets/[A-Za-z0-9_./-]+)')
 # مسارات بنكتبها في الرسائل أو التعليقات ومش لازم توجد كملفات
 SKIP_SUFFIX = ('.dart.bak',)
 SKIP_CONTAINS = ('${', '$GITHUB', '*.', 'XXXX')
@@ -35,12 +37,16 @@ def main(argv):
     ap.add_argument('--workflows', default='../.github/workflows')
     ap.add_argument('--root', default='.')
     ap.add_argument('--repo', default='..')
+    ap.add_argument('--include-assets', action='store_true')
+    ap.add_argument('--all-workflows', action='store_true')
+    ap.add_argument('--warn-only', action='store_true')
     a = ap.parse_args(argv[1:])
 
     # **build.yml بس**: هو البوابة. باقي الـworkflows قديمة/بروبات ومش في مسار
     # التسليم، وأخطاؤها بتغرق الحقيقي (5 مسارات كاذبة مقابل 1 حقيقي).
-    files = [f for f in sorted(glob.glob(os.path.join(a.workflows, '*.yml')))
-             if os.path.basename(f) == 'build.yml']
+    files = sorted(glob.glob(os.path.join(a.workflows, '*.yml')))
+    if not a.all_workflows:
+        files = [f for f in files if os.path.basename(f) == 'build.yml']
     if not files:
         print('::error::PREFLIGHT مفيش ملفات workflow في %s' % a.workflows)
         return 1
@@ -49,7 +55,8 @@ def main(argv):
     for f in files:
         with open(f, encoding='utf-8', errors='replace') as fh:
             for line in fh:
-                for m in TOKEN.finditer(line):
+                pats = (TOKEN, TOKEN_ASSETS) if a.include_assets else (TOKEN,)
+                for m in (mm for pat in pats for mm in pat.finditer(line)):
                     tok = m.group(1).rstrip('.,:;)')
                     if any(s in tok for s in SKIP_CONTAINS):
                         continue
@@ -79,11 +86,23 @@ def main(argv):
         state = 'missing' if any(t == tok for t, _ in missing) else 'ok'
         print('  PREFLIGHT %-58s %-8s %s' % (tok, state, where))
     for tok, where in missing:
-        print('::error::PREFLIGHT مسار مذكور في الـCI ومش موجود: %s (في %s)'
-              % (tok, ','.join(where)))
+        kind = 'warning' if a.warn_only else 'error'
+        print('::%s::PREFLIGHT مسار مذكور في الـCI ومش موجود: %s (في %s)'
+              % (kind, tok, ','.join(where)))
+    # التحذير لازم يبان في ملخص الرن — تحذير مدفون في اللوج = ديكور.
+    summary = os.environ.get('GITHUB_STEP_SUMMARY')
+    if summary and missing:
+        try:
+            with open(summary, 'a', encoding='utf-8') as fh:
+                fh.write('\n### PREFLIGHT (%s)\n' % ('warn' if a.warn_only else 'gate'))
+                fh.write('- checked: %d · missing: %d\n' % (checked, len(missing)))
+                for tok, where in missing:
+                    fh.write('- `%s` — مش موجود (في %s)\n' % (tok, ','.join(where)))
+        except OSError:
+            pass
     print('PREFLIGHT %s (%d/%d)' % ('ok' if not missing else 'FAILED',
                                     checked - len(missing), checked))
-    return 0 if not missing else 1
+    return 0 if (not missing or a.warn_only) else 1
 
 
 if __name__ == '__main__':
