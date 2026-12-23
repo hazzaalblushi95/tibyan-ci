@@ -32,7 +32,11 @@ SKIP_SUFFIX = ('.dart.bak',)
 # **`flutter_assets/` مسار جوه الـAPK مش في الشجرة**: `assets/flutter_assets/
 # assets/data/daily_content.json` بيتقرا بـ`unzip -p` من الـAPK بعد البناء،
 # فوجوده في الشجرة مستحيل أصلًا. رن 51398432108 طلّع ٦ نتائج كاذبة منهن.
-SKIP_CONTAINS = ('${', '$GITHUB', '*.', 'XXXX', 'flutter_assets/')
+# **assets/fonts/hafs كمان**: بوابة HAFS-ROOT-REFS بتقرا نمط
+# asset: assets/fonts/hafs.18.ttf عشان تمنع رجوع إعلانه — والملف نفسه
+# **مش في الشجرة** بالتصميم (بييجي من الطبقة). الفاحص كان بيقرا النمط كمسار
+# ويطلّع نتيجة كاذبة في رن 51420760777.
+SKIP_CONTAINS = ('${', '$GITHUB', '*.', 'XXXX', 'flutter_assets/', 'assets/fonts/hafs')
 # مخرجات تشغيل مش أصول: مجلد فشل الـgoldens بيتولد وقت flutter test.
 SKIP_PREFIX = ('test/goldens/failures',)
 

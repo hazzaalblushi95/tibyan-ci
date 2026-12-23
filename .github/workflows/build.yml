@@ -1920,6 +1920,12 @@ jobs:
                     exit 1 ;;
                 esac
                 adb exec-out screencap -p > "../reader_$phase.png" || true
+                # **الـack**: التست مستني code_cache/ack_<phase> قبل ما ينتقل
+                # للطور اللي بعده. من غير السطر ده الطور بيتقفل فورًا وكل
+                # اللقطات بتصوّر نفس الإطار (رن 51420760777: خمسة بنفس
+                # 2b3a330c… و READER_HOLD start/end بفارق ٨ ميكروثانية).
+                adb shell run-as com.tibyan.app sh -c "echo ok > code_cache/ack_$phase" \
+                  || echo "::warning::READER-ACK-WRITE فشل للطور $phase"
                 adb shell pidof com.tibyan.app 2>/dev/null | tr -d '\r' >> ../pid-a.txt || true
                 shot=1
                 break
