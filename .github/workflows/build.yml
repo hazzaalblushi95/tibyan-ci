@@ -1969,8 +1969,13 @@ jobs:
           # **المقارنة قبل/بعد مش قبل/١**: ٣٫٤٠ هو بداية `pdfx`، مش تكبير.
           awk -v a="$ZOOM_SCALE" -v b="$ZOOM_BEFORE" 'BEGIN{ if (a <= b * 1.05) { printf "::error::ZOOM-SCALE قبل=%s بعد=%s — القرصة ماتنفذتش (المطلوب بعد > قبل × ١٫٠٥)\n", b, a; exit 1 } }' || exit 1
           echo "ZOOM-SCALE before=$ZOOM_BEFORE after=$ZOOM_SCALE ok"
-          grep -q "READER_MISSING shown=yes" ../reader.log || { echo "::error::ملف مش موجود ما قالش السبب"; exit 1; }
-          grep -q "READER_UNSUPPORTED shown=yes" ../reader.log || { echo "::error::صيغة تالفة ما قالتش السبب"; exit 1; }
+          # **المحتوى مش الصورة**: سطر shown=yes لوحده مش إثبات إن الرسالة
+          # ظهرت — لقطة مختلفة ممكن تختلف بسبب شريط الأدوات. بنتحقق من نص
+          # الرسالة اللي التست قراه من الشجرة.
+          grep -qE 'READER_MISSING shown=yes text="[^"]*الملف مش موجود' ../reader.log \
+            || { echo "::error::ملف مش موجود — الرسالة مش في اللوج بنصها (READER_MISSING … text=)"; grep -n READER_MISSING ../reader.log || true; exit 1; }
+          grep -qE 'READER_UNSUPPORTED shown=yes text="[^"]*الملف' ../reader.log \
+            || { echo "::error::صيغة تالفة — الرسالة مش في اللوج بنصها (READER_UNSUPPORTED … text=)"; grep -n READER_UNSUPPORTED ../reader.log || true; exit 1; }
           RS=$( (grep -oE "READER_PERSIST page=[0-9]+" ../reader.log | head -1 | cut -d= -f2) || true )
           [ "${RS:-0}" = "3" ] || { echo "::error::التشغيل الأول ماسجّلش صفحة ٣ على القرص (page=${RS:-none})"; exit 1; }
           echo "READER_PERSIST page=$RS"
