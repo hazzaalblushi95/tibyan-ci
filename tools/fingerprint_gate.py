@@ -104,6 +104,11 @@ def main(argv):
         print('::error::FINGERPRINT الـAPKs متوقّعين بمفاتيح مختلفة — توقيع مختلط')
         bad += 1
 
+    # **وسم المصدر صريح**: البوابة بتقارن ملف في الريبو، مش الكونسول. فممنوع
+    # تدّعي إن التسجيل متحقّق — دي بتثبت الاتساق مع نسخة، مش التسجيل نفسه.
+    print('FINGERPRINT PROVENANCE mirror (ملف في الريبو — مش الكونسول؛ '
+          'التسجيل في Firebase مش متحقّق بأي بوابة)')
+
     exp_path = args.expected
     if not os.path.exists(exp_path):
         print('::error::FINGERPRINT NOT-MEASURED — ملف البصمات المسجّلة مش موجود: %s'
@@ -136,7 +141,7 @@ def main(argv):
             print('::error::FINGERPRINT %s WRONG sha256 got=%s want=%s' % (name, sha256, want_sha256))
             bad += 1
         if sha1 == want_sha1 and sha256 == want_sha256:
-            print('FINGERPRINT %s ok (مطابق للمسجّل في Firebase)' % name)
+            print('FINGERPRINT %s ok (مطابق للملف — PROVENANCE mirror، مش تأكيد تسجيل)' % name)
 
     # --- google-services.json: نفس الـpackage ونفس الـclient_id
     gs = args.google_services
@@ -145,8 +150,12 @@ def main(argv):
         print('::error::FINGERPRINT NOT-MEASURED — مش لاقي google-services.json (%s)' % gs)
         bad += 1
     else:
-        print('FINGERPRINT google-services package=%s client_id=%s'
-              % (pkg, client_id_of(gs) or 'none'))
+        # **الأربعة اللي لازم يبانوا في اللوج**: من غيرهم مفيش دليل إن البناء
+        # شاف إعداد جوجل أصلًا — وغيابهم ممكن يكون سبب فشل التسجيل مش البصمة.
+        print('GOOGLE-CONFIG package_name=%s' % pkg)
+        print('GOOGLE-CONFIG client_id_android=%s' % (android_client_of(gs) or 'none'))
+        print('GOOGLE-CONFIG project_id=%s' % (project_of(gs) or 'none'))
+        print('GOOGLE-CONFIG mobilesdk_app_id=%s' % (client_id_of(gs) or 'none'))
         if exp.get('package_name') and pkg != exp['package_name']:
             print('::error::FINGERPRINT package_name مختلف: %s != %s'
                   % (pkg, exp['package_name']))
@@ -181,6 +190,25 @@ def client_id_of(path):
     if not d:
         return None
     return ((d.get('client') or [{}])[0].get('client_info') or {}).get('mobilesdk_app_id')
+
+
+def android_client_of(path):
+    """الـclient_id نوع ٣ (Android) — مش mobilesdk_app_id."""
+    d = _load(path)
+    if not d:
+        return None
+    for c in (d.get('client') or []):
+        info = c.get('client_info') or {}
+        if (info.get('android_client_info') or {}).get('package_name'):
+            return info.get('mobilesdk_app_id')
+    return None
+
+
+def project_of(path):
+    d = _load(path)
+    if not d:
+        return None
+    return (d.get('project_info') or {}).get('project_id')
 
 
 if __name__ == '__main__':

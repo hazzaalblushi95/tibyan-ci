@@ -2045,6 +2045,10 @@ jobs:
       # لو الملف ناقص أو فاضي = NOT-MEASURED = فشل (مش نجاح).
       - name: "بوابة بصمة التوقيع مقابل Firebase"
         timeout-minutes: 15
+        # **مش بتوقف التسليم**: قرار الأب ١١:٣٩ — بوابة مش قادرة تحسم
+        # التسجيل في الكونسول ممنوع تحبس نسخة عبدالله. بتطبع PROVENANCE
+        # mirror وبتفشل بوضوح، والـAPK بيتسلم برضه لو الخمسة عدّوا.
+        continue-on-error: true
         working-directory: src
         run: |
           set -o pipefail
