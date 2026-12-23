@@ -2195,6 +2195,30 @@ jobs:
             --workflows "$GITHUB_WORKSPACE/.github/workflows" \
             --root . --repo "$GITHUB_WORKSPACE" --all-workflows --warn-only
 
+      # الرفع اللي مش بيتحقق من نفسه هو الرفع اللي وصلنا هنا: رن 51380566712
+      # رفع artifact فيه reader.log بس — ولا PNG واحد — والخطوة عدّت.
+      # دي بتفصل «مفيش صورة» عن «الصورة مش مرفوعة»، لأن الإصلاح مختلف.
+      - name: "تأكيد اللقطات قبل الرفع"
+        timeout-minutes: 5
+        if: always()
+        working-directory: src
+        run: |
+          set -o pipefail
+          echo "STEP-START shots-precheck"
+          BAD=0; N=0
+          for f in ../reader_open.png ../reader_jump.png ../reader_zoom.png \
+                   ../reader_missing.png ../reader_unsupported.png ../reader_resume.png; do
+            if [ ! -f "$f" ]; then echo "SHOT-MISSING $f"; BAD=$((BAD+1)); continue; fi
+            SZ=$(stat -c%s "$f"); N=$((N+1))
+            MAGIC=$(head -c 8 "$f" | od -An -tx1 | tr -d ' \n')
+            echo "SHOT $f bytes=$SZ magic=$MAGIC"
+            [ "$SZ" -gt 20000 ] || { echo "::error::SHOT-SMALL $f $SZ bytes"; BAD=$((BAD+1)); }
+            [ "$MAGIC" = "89504e470d0a1a0a" ] || { echo "::error::SHOT-NOT-PNG $f"; BAD=$((BAD+1)); }
+          done
+          echo "SHOT-PRECHECK present=$N bad=$BAD"
+          [ "$N" -gt 0 ] || { echo "::error::SHOT-PRECHECK مفيش ولا لقطة على القرص — الرفع هيفضل فاضي"; exit 1; }
+          [ "$BAD" -eq 0 ] || exit 1
+
       - name: Upload the gate log
         if: always()
         timeout-minutes: 5
@@ -2231,7 +2255,7 @@ jobs:
             reader_resume.png
             audit.log
             shot_*.png
-          if-no-files-found: ignore
+          if-no-files-found: error
           retention-days: 14
 
   smoke-test:
