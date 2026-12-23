@@ -3237,7 +3237,12 @@ jobs:
                 w=$(od -An -tu4 -N4 /tmp/s.raw | tr -d ' ')
                 h=$(od -An -tu4 -j4 -N4 /tmp/s.raw | tr -d ' ')
                 case "$w" in ''|*[!0-9]*) echo "SETTLE no frame"; return 1 ;; esac
-                y1=$(( h * 20 / 100 )); y2=$(( h * 80 / 100 ))
+                # **الاستثناء على اللي بيعمل ضوضاء دايمًا، مش نسبة ثابتة**
+                # (الأب ٢٤/١٢ ٠٠:٠١): ١٠٪ من فوق بس (status bar + app bar).
+                # الشريط السفلي **جوه القياس** — لأنه مابيتغيّرش لوحده إلا لما
+                # حد يدوس، فوجوده برّه القياس كان هيخلي «ساكنة» تكدب على شاشة
+                # بتفتح bottom sheet.
+                y1=$(( h * 10 / 100 )); y2=$h
                 off=$(( 12 + y1 * w * 4 )); len=$(( (y2 - y1) * w * 4 ))
                 dd if=/tmp/s.raw bs=1 skip=$off count=$len 2>/dev/null > /tmp/s.band || return 1
                 cur=$(md5of /tmp/s.band)
@@ -3249,7 +3254,7 @@ jobs:
                 prev="$cur"
                 sleep 2
               done
-              echo "SETTLE timeout — محتوى الشاشة لسه بيتغيّر بعد $1 إطار (شريط ٢٠-٨٠٪)"
+              echo "SETTLE timeout — محتوى الشاشة لسه بيتغيّر بعد $1 إطار (من ١٠٪ لتحت)"
               return 1
             }
             WIRD_XY="${WIRD_XY:-270 520}"
