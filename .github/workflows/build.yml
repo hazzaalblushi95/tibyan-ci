@@ -1798,6 +1798,9 @@ jobs:
           # screencap بيفشل بصوت: `|| true` كانت بتحوّل فشل adb لـ«لقطة فاضية»
           # والرسالة اللي بتطلع بتتهم الصورة مش الأمر.
           ( timeout 900 flutter test integration_test/appearance_shot_test.dart -d emulator-5554 --reporter expanded > ../appearance.log 2>&1 & ) || true
+          # بلّغ كل حاجة، مش أول واحدة (قرار الأب): بوابة بتقف على أول فشل
+          # بتحوّل التشخيص لسلسلة.
+          AFAIL=0
           PREV=""
           for i in 0 1 2; do
             shot=0
@@ -1826,7 +1829,7 @@ jobs:
                 # مش سوء حظ، ومش لقطة تتقبل.
                 if [ -n "$PREV" ] && [ "$NEW" = "$PREV" ]; then
                   echo "::error::APPEARANCE-SHOT mode=$i نفس md5=$NEW بعد ٣ محاولات — الرسم مش بيتغيّر مع تغيّر الحالة، ده عيب في التطبيق أو الـharness مش سوء حظ"
-                  exit 1
+                  AFAIL=$((AFAIL+1))
                 fi
                 PREV=$NEW
                 echo "APPEARANCE-SHOT mode=$i bytes=$(stat -c%s "../appearance_mode_$i.png") md5=$NEW attempt=$attempt run=$GITHUB_RUN_ID"
@@ -1847,8 +1850,10 @@ jobs:
             # (`APPEARANCE_COMBO 0/1` = light/teal وdark/teal) ولو الصورتين
             # بنفس البايتات يبقى اللقطة اتقبطت قبل الرسم — مش إثبات. تحذير
             # بيعدّي، والفشل بيمنع.
-            [ "$RC" -eq 1 ] || { echo "::error::APPEARANCE-SHOT لقطة $a و$b متطابقة (نفس البايتات) — اللقطة سبقت الرسم، مش إثبات"; exit 1; }
+            [ "$RC" -eq 1 ] || { echo "::error::APPEARANCE-SHOT لقطة $a و$b متطابقة (نفس البايتات) — اللقطة سبقت الرسم، مش إثبات"; AFAIL=$((AFAIL+1)); }
           done
+          echo "APPEARANCE-FAILS count=$AFAIL"
+          [ "$AFAIL" -eq 0 ] || exit 1
           echo "APPEARANCE-SHOT done"
 
       - name: القارئ — فتح · قفز · تكبير · ملف ناقص · صيغة تالفة · رجوع
