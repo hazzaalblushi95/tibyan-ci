@@ -1263,6 +1263,7 @@ jobs:
       - name: Guard — أسماء الطبقات في asset-layers.json مش في مدخلات التشغيل
         timeout-minutes: 5
         run: |
+          echo "STEP-START Guard-asset-layers.json"
           set -euo pipefail
           bad=""
           for v in "${EXTRA_ASSETS:-}" "${EXTRA_ASSETS_2:-}" "${EXTRA_ASSETS_3:-}" "${EXTRA_ASSETS_4:-}"; do
@@ -1316,6 +1317,7 @@ jobs:
       - name: Boot the emulator
         timeout-minutes: 30
         run: |
+          echo "STEP-START Boot-the-emulator"
           set -euo pipefail
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           BT=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)
@@ -1338,6 +1340,7 @@ jobs:
         timeout-minutes: 10
         working-directory: src
         run: |
+          echo "STEP-START Analyze-the-gate-tests-before-running-th"
           set -uo pipefail
           dart analyze integration_test > analyze-it.log 2>&1 || true
           ERRORS=$(grep -cE '^\s*error •' analyze-it.log || true)
@@ -1358,6 +1361,7 @@ jobs:
         timeout-minutes: 15
         working-directory: src
         run: |
+          echo "STEP-START "
           set -uo pipefail
           flutter test test/mushaf_audio_test.dart --reporter expanded 2>&1 | tee ../mushaf-unit.log || true
           grep -E 'RIGHT_INVARIANT|Some tests failed|All tests passed|expected:|actual:' ../mushaf-unit.log | head -20 || true
@@ -1372,6 +1376,7 @@ jobs:
         timeout-minutes: 25
         working-directory: src
         run: |
+          echo "STEP-START "
           set -uo pipefail
           files=$(awk -F' :: ' '/^test\//{print $1}' test/known-failures.txt | sort -u | tr '\n' ' ')
           echo "FILES: $files"
@@ -1398,6 +1403,7 @@ jobs:
         timeout-minutes: 20
         working-directory: src/android
         run: |
+          echo "STEP-START Gradle"
           set -uo pipefail
           # **الريبو مش بيشحن `gradlew`** (Flutter بيستخدم الـwrapper بتاعه)،
           # فالستيب دي بتتخطى بهدوء لو مش موجود — مش تفشل. الرن 50600733400
@@ -1423,6 +1429,7 @@ jobs:
         working-directory: src
         timeout-minutes: 35
         run: |
+          echo "STEP-START integration_test-Flutter"
           set -uo pipefail
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
@@ -1455,6 +1462,7 @@ jobs:
         if: always()
         timeout-minutes: 10
         run: |
+          echo "STEP-START "
           set -uo pipefail
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
@@ -1477,6 +1485,7 @@ jobs:
         if: always()
         timeout-minutes: 5
         run: |
+          echo "STEP-START "
           set -uo pipefail
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
@@ -1528,6 +1537,7 @@ jobs:
         timeout-minutes: 20
         working-directory: src
         run: |
+          echo "STEP-START "
           set -uo pipefail
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
@@ -1572,6 +1582,7 @@ jobs:
         timeout-minutes: 35
         working-directory: src
         run: |
+          echo "STEP-START "
           set -uo pipefail
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
@@ -1631,6 +1642,7 @@ jobs:
         timeout-minutes: 20
         working-directory: src
         run: |
+          echo "STEP-START "
           set -uo pipefail
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
@@ -1696,6 +1708,7 @@ jobs:
         timeout-minutes: 30
         working-directory: src
         run: |
+          echo "STEP-START "
           set -uo pipefail
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
@@ -1968,6 +1981,7 @@ jobs:
         # وفشل الخطوات اللي قبلها بيفضل مسجّل والفشل الكلي للـjob زي ما هو.
         if: always()
         run: |
+          echo "STEP-START prefs-APK"
           set -o pipefail
           trap 'echo "::error::MUJAF-FAIL at line $LINENO (rc=$?)"' ERR
           MODE_FAIL=0
@@ -2027,6 +2041,7 @@ jobs:
         if: always()
         working-directory: src
         run: |
+          echo "STEP-START "
           set -o pipefail
           trap 'echo "::error::MUJAF-STATE-FAIL at line $LINENO (rc=$?)"' ERR
           echo "STEP-START mujaf-state" 
@@ -2055,6 +2070,7 @@ jobs:
         continue-on-error: true
         working-directory: src
         run: |
+          echo "STEP-START Firebase"
           set -o pipefail
           trap 'echo "::error::FINGERPRINT-FAIL at line $LINENO (rc=$?)"' ERR
           APK_ARGS=""
@@ -2088,6 +2104,7 @@ jobs:
         if: always()
         working-directory: src
         run: |
+          echo "STEP-START "
           set -o pipefail
           trap 'echo "::error::APPEARANCE-SHOT-FAIL at line $LINENO (rc=$?)"' ERR
           echo "STEP-START appearance-shots" 
