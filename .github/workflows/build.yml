@@ -3290,7 +3290,15 @@ jobs:
               fi
             done
             echo "GATE-FINAL pass=$GATE_PASS shots=$GATE_TOTAL present=$PRESENT focused=$GATE_FOCUS fails=$GATE_FAILS"
-            DISTINCT=$(printf '%s\n' "${GATE_FAIL_NAMES[@]:-}" | sort -u | grep -c . || true)
+            # **العدّاد اللي بيرجّع صفر لأنه مش شايف أخطر من عدّاد مش موجود**
+            # (قرار الأب ٢٣:٤٦): الغياب صادق، والصفر بيكدب. لو فيه أعطال
+            # ومفيش أسماء، معناها الأسماء مش متسجّلة — مش إن الأعطال صفر.
+            NAMED=$(printf '%s\n' "${GATE_FAIL_NAMES[@]:-}" | grep -c . || true)
+            if [ "${GATE_FAILS:-0}" -gt 0 ] && [ "${NAMED:-0}" -eq 0 ]; then
+              DISTINCT="UNKNOWN(names missing)"
+            else
+              DISTINCT=$(printf '%s\n' "${GATE_FAIL_NAMES[@]:-}" | sort -u | grep -c . || true)
+            fi
             echo "GATE-SUMMARY distinct_fails=$DISTINCT occurrences=$GATE_FAILS present=$PRESENT/$GATE_TOTAL names=$(printf '%s ' "${GATE_FAIL_NAMES[@]:-}")"
             [ "$GATE_PASS" = "yes" ] || { echo "::error::device gate (final) failed: distinct_fails=$DISTINCT occurrences=$GATE_FAILS present=$PRESENT/$GATE_TOTAL"; exit 1; }
 
