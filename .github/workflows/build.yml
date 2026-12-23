@@ -1388,9 +1388,15 @@ jobs:
           # فطاحت exit 2 وكل اللي بعدها بقى cascade (رن 51340637763).
           # الصيغة الجديدة: السطر "test: test/x.dart :: اسم" — مش بيبدأ بـtest/
           # فالنمط القديم /^test\// كان بيرجّع فاضي (رن 51354543383).
-          files=$(awk -F' :: ' '/^test: /{sub(/^test: /,"",$1); print $1}' test/open-defects.txt | sort -u | tr '\n' ' ')
+          # **قارئ واحد** — مفيش awk هنا ولا في أي مكان تاني.
+          files=$(python3 "$GITHUB_WORKSPACE/tools/open_defects.py" test/open-defects.txt --files | sort -u | tr '\n' ' ')
           echo "FILES: $files"
-          if [ -z "$files" ]; then echo "::error::open-defects.txt فاضي أو مش مقروء"; exit 1; fi
+          # الرسالة بتسمّي اللي فشل — مش «الملف فاضي» لما السبب إن النمط ماطابقش.
+          if [ -z "$files" ]; then
+            echo "::error::OPEN-DEFECTS read 0 files · file test/open-defects.txt"
+            python3 "$GITHUB_WORKSPACE/tools/open_defects.py" test/open-defects.txt | head -5 || true
+            exit 1
+          fi
           flutter test $files --reporter expanded > ../known-reasons.log 2>&1 || true
           sz=$(stat -c%s ../known-reasons.log 2>/dev/null || echo 0)
           echo "KNOWN_REASONS bytes=$sz"
