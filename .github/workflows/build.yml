@@ -3214,17 +3214,47 @@ jobs:
             sleep 4
             shot shot-40-home-grid.png || true
             BEFORE=$(md5of shot-40-home-grid.png 2>/dev/null || echo none)
+            # **الورد عطل متذبذب، مش ثابت** (الأب ٢٣:٥٩): نفس الرن ونفس الكود،
+            # عدّى في المحاولة ١ (`md5 18ee3a18->6854e5f9`) وفشل في ٢.
+            # **الفحص اللي بيعدّي بالحظ مش فحص** — فالعلاج مش `max_attempts`:
+            #   ١) **استنى لحد ما الشاشة تسكن** (لقطتين ورا بعض متطابقتين)
+            #      قبل الدوسة — ضغطة على شاشة لسه بترسم بتضيع.
+            #   ٢) دوسة تانية واحدة بس لو الأولى ضاعت (بعد ما نسكن تاني).
+            #   ٣) والنتيجة **FLAKY** صريحة: النجاح مايتحسبش دليل.
+            settle() {  # عدد الإطارات — 0 لما لقطتين ورا بعض يتطابقوا
+              local prev="" cur n
+              for n in $(seq 1 "$1"); do
+                adb exec-out screencap -p > /tmp/settle.png 2>/dev/null || return 1
+                cur=$(md5of /tmp/settle.png)
+                if [ -n "$prev" ] && [ "$prev" = "$cur" ]; then
+                  echo "SETTLE ok after ${n} frames md5=${cur:0:8}"
+                  return 0
+                fi
+                prev="$cur"
+                sleep 2
+              done
+              echo "SETTLE timeout — الشاشة لسه بتتحرك بعد $1 إطار"
+              return 1
+            }
             WIRD_XY="${WIRD_XY:-270 520}"
-            echo "WIRD tap at $WIRD_XY"
-            tapxy $WIRD_XY || true
-            sleep 8
-            shot shot-41-wird.png || true
-            AFTER=$(md5of shot-41-wird.png 2>/dev/null || echo none)
-            if [ "$AFTER" = "$BEFORE" ]; then
-              echo "::error::WIRD — الشاشة ماتغيّرتش بعد دوسة $WIRD_XY"
-              GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("wird")
+            settle 10 || true
+            BEFORE=$(md5of shot-40-home-grid.png 2>/dev/null || echo none)
+            WIRD_CHANGED=no
+            for wtap in 1 2; do
+              echo "WIRD tap #$wtap at $WIRD_XY"
+              tapxy $WIRD_XY || true
+              sleep 8
+              shot shot-41-wird.png || true
+              AFTER=$(md5of shot-41-wird.png 2>/dev/null || echo none)
+              if [ "$AFTER" != "$BEFORE" ]; then WIRD_CHANGED=yes; break; fi
+              echo "WIRD tap #$wtap did not change the screen (md5 ${AFTER:0:8})"
+              settle 6 || true
+            done
+            if [ "$WIRD_CHANGED" = "yes" ]; then
+              echo "WIRD FLAKY-PASS (not evidence) md5 ${BEFORE:0:8}->${AFTER:0:8}"
             else
-              echo "WIRD screen captured (md5 ${BEFORE:0:8}->${AFTER:0:8})"
+              echo "::error::WIRD FLAKY — الشاشة ماتغيّرتش بعد دوسة $WIRD_XY ×٢ والشاشة كانت ساكنة قبلها — عطل متذبذب مش ثابت"
+              GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("wird:flaky")
             fi
             adb shell pidof "$PKG" > pid-after-shots.txt || true
             ls -l shot-2*.png || true
@@ -3327,6 +3357,7 @@ jobs:
                 echo "SMOKE-DUP-ALLOWED $prev == $f (مقصود)";;
               *)
                 echo "::error::لقطتين المفروض يختلفوا وطلعوا نفس البايتات: $prev == $f (md5=$h)"
+                echo "DUP-PAIR $prev == $f"
                 bad=$((bad+1));;
             esac
           done
