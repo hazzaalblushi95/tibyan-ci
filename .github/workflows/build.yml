@@ -2067,6 +2067,39 @@ jobs:
             --expected "$GITHUB_WORKSPACE/firebase-fingerprints.json" \
             --google-services android/app/google-services.json
 
+      # **لقطات قايمة المظهر**: انتظار بزمن حقيقي (`Future.delayed` ٤ث) مش
+      # pump()، والـscreencap من الـhost جوه المدة دي — فمفيش سباق ومفيش ack-file.
+      # التست بيطبع `SHOT_READY appearance_menu` ثم بستنى، وبعد الدوسة على
+      # «عنابي» بيطبع `SHOT_READY appearance_after` ثم بستنى.
+      - name: "٢١ج — لقطات قايمة المظهر + تغيير عنابي بدون إعادة تشغيل"
+        timeout-minutes: 25
+        if: always()
+        working-directory: src
+        run: |
+          set -o pipefail
+          trap 'echo "::error::APPEARANCE-SHOT-FAIL at line $LINENO (rc=$?)"' ERR
+          ( timeout 900 flutter test integration_test/appearance_shot_test.dart -d emulator-5554 --reporter expanded > ../appearance.log 2>&1 & ) || true
+          for phase in appearance_menu appearance_after; do
+            shot=0
+            for i in $(seq 1 300); do
+              if grep -q "SHOT_READY $phase" ../appearance.log 2>/dev/null; then
+                sleep 1
+                adb exec-out screencap -p > "../appearance_$phase.png" || true
+                shot=1
+                break
+              fi
+              sleep 1
+            done
+            [ "$shot" = 1 ] || { echo "::error::APPEARANCE-SHOT مفيش سطر SHOT_READY $phase"; tail -30 ../appearance.log || true; exit 1; }
+            [ -s "../appearance_$phase.png" ] || { echo "::error::APPEARANCE-SHOT لقطة $phase فاضية"; exit 1; }
+          done
+          grep -E 'APPEARANCE_LABEL|APPEARANCE_STATE' ../appearance.log | head -10 || true
+          # **اللقطتين لازم يختلفوا**: الدوسة على «عنابي» لازم تغيّر الشاشة.
+          if cmp -s ../appearance_appearance_menu.png ../appearance_appearance_after.png; then RC=0; else RC=$?; fi
+          [ "$RC" -le 1 ] || { echo "::error::APPEARANCE-SHOT NOT-MEASURED cmp rc=$RC"; exit 1; }
+          [ "$RC" -eq 1 ] || { echo "::error::APPEARANCE-SHOT قبل/بعد متطابقتين — الدوسة ماغيّرتش الشاشة"; exit 1; }
+          echo "APPEARANCE-SHOT differ ok"
+
       - name: Upload the gate log
         if: always()
         timeout-minutes: 5
