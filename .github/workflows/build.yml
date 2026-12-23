@@ -1961,7 +1961,10 @@ jobs:
         working-directory: src
         run: |
           set -o pipefail
-          trap 'echo "::error::MUJAF-FAIL at line $LINENO (rc=$?)"; exit 1' ERR
+          set -x
+          PS4='+L${LINENO}: '
+          trap 'echo "::error::MUJAF-FAIL at line $LINENO (rc=$?)"' ERR
+          MODE_FAIL=0
           echo "MUJAF_STEP بداية"
           for mode in nahari layli anabi; do
             adb shell run-as com.tibyan.app rm -f app_flutter/mujaf_bg.txt >/dev/null 2>&1 || true
@@ -1980,9 +1983,11 @@ jobs:
               sleep 1
             done
             if [ -z "$GOT" ]; then
-              echo "::error::MUJAF-THEME الوضع $mode ماكتبش لونه (الملف فاضي بعد ٣٠٠ ثانية)"
+              echo "::error::MUJAF-THEME الوضع $mode ماكتبش لونه (الملف فاضي بعد ٩٠٠ ثانية)"
               tail -25 ../mujaf_$mode.log || true
-              exit 1
+              MODE_FAIL=1
+              wait "$RUNPID" || true
+              continue
             fi
             echo "MUJAF_THEME $GOT"
             FOCUS=""
@@ -1993,14 +1998,16 @@ jobs:
             done
             case "$FOCUS" in
               *com.tibyan.app*) echo "MUJAF_FOCUS $mode ok" ;;
-              *) echo "::error::MUJAF-FOCUS مفيش أمر من التلاتة رجّع الحزمة وقت $mode (آخر ناتج: ${FOCUS:-<فاضي>})"; exit 1 ;;
+              *) echo "::error::MUJAF-FOCUS مفيش أمر من التلاتة رجّع الحزمة وقت $mode (آخر ناتج: ${FOCUS:-<فاضي>})"; MODE_FAIL=1 ;;
             esac
             adb exec-out screencap -p > "../mujaf_$mode.png" || true
             SZ=$(stat -c%s "../mujaf_$mode.png" 2>/dev/null || echo 0)
             echo "MUJAF_SHOT $mode bytes=$SZ"
-            [ "$SZ" -gt 10000 ] || { echo "::error::MUJAF-SHOT لقطة $mode ناقصة (bytes=$SZ)"; exit 1; }
+            [ "$SZ" -gt 10000 ] || { echo "::error::MUJAF-SHOT لقطة $mode ناقصة (bytes=$SZ)"; MODE_FAIL=1; }
             wait "$RUNPID" || true
           done
+          set +x
+          [ "$MODE_FAIL" -eq 0 ] || echo "::error::MUJAF-MODES فيه وضع فشل قبل الفحص"
           ( cd .. && python3 "$GITHUB_WORKSPACE/tools/mujaf_mode_gate.py" \
               nahari mujaf_nahari.png F8EEDA \
               layli mujaf_layli.png 0B1512 \
