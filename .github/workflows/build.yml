@@ -1968,27 +1968,31 @@ jobs:
           echo "MUJAF_STEP بداية"
           for mode in nahari layli anabi; do
             # التشغيل نفسه — اتشال بالغلط في تعديل سابق، و set -x هو اللي مسكه.
+            adb logcat -c || true
+            ( adb logcat -s flutter:I > "../mujaf_$mode.logcat" 2>&1 & ) || true
             ( timeout 900 flutter test integration_test/mushaf_theme_test.dart \
                 --dart-define=MUJAF_MODE=$mode -d emulator-5554 \
                 --reporter expanded > ../mujaf_$mode.log 2>&1 ) &
             RUNPID=$!
-            # التصوير من برّه: التطبيق مالوش حق كتابة على /sdcard
-            # (رن 51230578595: Operation not permitted). التست بيسيب الشاشة
-            # معروضة ٩٠ ثانية؛ الـCI بيستنى العملية، ينوّم ٢٥ ثانية، ويصوّر.
-            PIDAPP=""
-            for i in $(seq 1 240); do
-              PIDAPP=$(adb shell pidof com.tibyan.app 2>/dev/null | tr -d '\r' || true)
-              [ -n "$PIDAPP" ] && break
+            # اللقطة مربوطة بسطر الوضع مش بالترتيب: بنقرا logcat الحيّ، ولما
+            # نشوف MUJAF_THEME_BG mode=<mode> بنصوّر. كده مستحيل ناخد صورتين
+            # لنفس الوضع، ولو وضع ماطبعش سطره صورته ناقصة صراحةً.
+            SEEN=0
+            for i in $(seq 1 900); do
+              if grep -q "MUJAF_THEME_BG mode=$mode " "../mujaf_$mode.logcat" 2>/dev/null; then
+                SEEN=1
+                break
+              fi
               sleep 1
             done
-            if [ -z "$PIDAPP" ]; then
-              echo "::error::MUJAF-PID التطبيق ماشتغلش في وضع $mode"
+            if [ "$SEEN" != 1 ]; then
+              echo "::error::MUJAF-MODE سطر الوضع $mode ماظهرش في logcat — الصورة ناقصة"
               MODE_FAIL=1
               wait "$RUNPID" || true
               continue
             fi
-            echo "MUJAF_PID $mode pid=$PIDAPP"
-            sleep 25
+            echo "MUJAF_MODE_SEEN $mode"
+            sleep 3
             adb exec-out screencap -p > "../mujaf_$mode.png" || true
             # التست بيصوّر بنفسه على /sdcard — مفيش polling ولا ملف جوّه بيانات
             # التطبيق (بيتمسح مع الـuninstall اللي flutter test بيعمله).
