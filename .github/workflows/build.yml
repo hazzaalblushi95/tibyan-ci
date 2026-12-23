@@ -1734,13 +1734,26 @@ jobs:
           set -o pipefail
           trap 'echo "::error::APPEARANCE-SHOT-FAIL at line $LINENO (rc=$?)"' ERR
           echo "STEP-START appearance-shots" 
+          # **`adb` مش على PATH في الخطوة دي** — كل خطوة تانية بتصدّره،
+          # والخطوتين دول ماكانوش. النتيجة في رن 51389338953: `line 11: adb:
+          # command not found` و`line 16: adb: command not found`، وبعدها
+          # «لقطة 0 فاضية» و«themeMode=1 ماتكتبش. الملف: » — رسالتين بتتهمان
+          # القياس والكود، والعيب سطر ناقص. الحارس بيرفض يبدأ أصلًا.
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
+          command -v adb >/dev/null 2>&1 || { echo "::error::ADB-MISSING مش موجود على PATH ($PATH) — القياس ده مش هيتقاس"; exit 1; }
+          echo "ADB $(command -v adb) version=$(adb version 2>/dev/null | head -1)"
+          # screencap بيفشل بصوت: `|| true` كانت بتحوّل فشل adb لـ«لقطة فاضية»
+          # والرسالة اللي بتطلع بتتهم الصورة مش الأمر.
           ( timeout 900 flutter test integration_test/appearance_shot_test.dart -d emulator-5554 --reporter expanded > ../appearance.log 2>&1 & ) || true
           for i in 0 1 2; do
             shot=0
             for n in $(seq 1 300); do
               if grep -q "SHOT_READY appearance_mode_$i" ../appearance.log 2>/dev/null; then
                 sleep 1
-                adb exec-out screencap -p > "../appearance_mode_$i.png" || true
+                if ! adb exec-out screencap -p > "../appearance_mode_$i.png"; then
+            echo "::error::APPEARANCE-SHOT screencap فشل للوضع $i — الأمر نفسه رجع خطأ مش الصورة"; exit 1
+          fi
                 shot=1
                 break
               fi
@@ -2041,6 +2054,15 @@ jobs:
           trap 'echo "::error::MUJAF-FAIL at line $LINENO (rc=$?)"' ERR
           MODE_FAIL=0
           echo "MUJAF_STEP بداية — prefs مباشرة + monkey + screencap"
+          # **`adb` مش على PATH في الخطوة دي** — كل خطوة تانية بتصدّره،
+          # والخطوتين دول ماكانوش. النتيجة في رن 51389338953: `line 11: adb:
+          # command not found` و`line 16: adb: command not found`، وبعدها
+          # «لقطة 0 فاضية» و«themeMode=1 ماتكتبش. الملف: » — رسالتين بتتهمان
+          # القياس والكود، والعيب سطر ناقص. الحارس بيرفض يبدأ أصلًا.
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
+          command -v adb >/dev/null 2>&1 || { echo "::error::ADB-MISSING مش موجود على PATH ($PATH) — القياس ده مش هيتقاس"; exit 1; }
+          echo "ADB $(command -v adb) version=$(adb version 2>/dev/null | head -1)"
           for spec in "nahari 1 0" "layli 2 0" "anabi 2 1"; do
             set -- $spec
             mode=$1; tm=$2; ac=$3
@@ -3067,6 +3089,9 @@ jobs:
         timeout-minutes: 5
         run: |
           set -uo pipefail
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
+          command -v adb >/dev/null 2>&1 || echo "::warning::PREFS adb مش على PATH — القراءة دي هتطلع فاضية"
           # grep بيرجع 1 لو مفيش تطابق، وpipefail + -e بيوقفوا الخطوة من غير
           # رسالة (رن 50888604783: «حالة الدخول على القرص» فشلت بلا سبب).
           PKG=$(adb shell pm list packages | grep -iE 'tibyan|nebras' | head -1 | cut -d: -f2 | tr -d '\r' || true)
