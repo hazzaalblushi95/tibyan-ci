@@ -1703,6 +1703,39 @@ jobs:
           done
           [ "$BAD" -eq 0 ] || exit 1
 
+      - name: "٢١ج — لقطات أوضاع القراءة التلاتة (دوس من الكارت + قياس على المصحف)"
+        timeout-minutes: 25
+        if: always()
+        working-directory: src
+        run: |
+          echo "STEP-START step-name-unnamed"
+          set -o pipefail
+          trap 'echo "::error::APPEARANCE-SHOT-FAIL at line $LINENO (rc=$?)"' ERR
+          echo "STEP-START appearance-shots" 
+          ( timeout 900 flutter test integration_test/appearance_shot_test.dart -d emulator-5554 --reporter expanded > ../appearance.log 2>&1 & ) || true
+          for i in 0 1 2; do
+            shot=0
+            for n in $(seq 1 300); do
+              if grep -q "SHOT_READY appearance_mode_$i" ../appearance.log 2>/dev/null; then
+                sleep 1
+                adb exec-out screencap -p > "../appearance_mode_$i.png" || true
+                shot=1
+                break
+              fi
+              sleep 1
+            done
+            [ "$shot" = 1 ] || { echo "::error::APPEARANCE-SHOT مفيش سطر SHOT_READY appearance_mode_$i"; tail -40 ../appearance.log || true; exit 1; }
+            [ -s "../appearance_mode_$i.png" ] || { echo "::error::APPEARANCE-SHOT لقطة $i فاضية"; exit 1; }
+          done
+          grep -E 'APPEARANCE_LABEL|APPEARANCE_COMBO|APPEARANCE_COVERED' ../appearance.log | head -20 || true
+          for a in 0 1; do
+            b=$((a+1))
+            if cmp -s "../appearance_mode_$a.png" "../appearance_mode_$b.png"; then RC=0; else RC=$?; fi
+            [ "$RC" -le 1 ] || { echo "::error::APPEARANCE-SHOT NOT-MEASURED cmp $a/$b rc=$RC"; exit 1; }
+            [ "$RC" -eq 1 ] || echo "::warning::APPEARANCE-SHOT لقطة $a و$b متطابقة — تأكيد ثانوي ضعيف (الحكم على اللون من الشجرة)"
+          done
+          echo "APPEARANCE-SHOT done"
+
       - name: القارئ — فتح · قفز · تكبير · ملف ناقص · صيغة تالفة · رجوع
         if: always()
         timeout-minutes: 30
@@ -2099,39 +2132,6 @@ jobs:
       # pump()، والـscreencap من الـhost جوه المدة دي — فمفيش سباق ومفيش ack-file.
       # التست بيطبع `SHOT_READY appearance_menu` ثم بستنى، وبعد الدوسة على
       # «عنابي» بيطبع `SHOT_READY appearance_after` ثم بستنى.
-      - name: "٢١ج — لقطات أوضاع القراءة التلاتة (دوس من الكارت + قياس على المصحف)"
-        timeout-minutes: 25
-        if: always()
-        working-directory: src
-        run: |
-          echo "STEP-START step-name-unnamed"
-          set -o pipefail
-          trap 'echo "::error::APPEARANCE-SHOT-FAIL at line $LINENO (rc=$?)"' ERR
-          echo "STEP-START appearance-shots" 
-          ( timeout 900 flutter test integration_test/appearance_shot_test.dart -d emulator-5554 --reporter expanded > ../appearance.log 2>&1 & ) || true
-          for i in 0 1 2; do
-            shot=0
-            for n in $(seq 1 300); do
-              if grep -q "SHOT_READY appearance_mode_$i" ../appearance.log 2>/dev/null; then
-                sleep 1
-                adb exec-out screencap -p > "../appearance_mode_$i.png" || true
-                shot=1
-                break
-              fi
-              sleep 1
-            done
-            [ "$shot" = 1 ] || { echo "::error::APPEARANCE-SHOT مفيش سطر SHOT_READY appearance_mode_$i"; tail -40 ../appearance.log || true; exit 1; }
-            [ -s "../appearance_mode_$i.png" ] || { echo "::error::APPEARANCE-SHOT لقطة $i فاضية"; exit 1; }
-          done
-          grep -E 'APPEARANCE_LABEL|APPEARANCE_COMBO|APPEARANCE_COVERED' ../appearance.log | head -20 || true
-          for a in 0 1; do
-            b=$((a+1))
-            if cmp -s "../appearance_mode_$a.png" "../appearance_mode_$b.png"; then RC=0; else RC=$?; fi
-            [ "$RC" -le 1 ] || { echo "::error::APPEARANCE-SHOT NOT-MEASURED cmp $a/$b rc=$RC"; exit 1; }
-            [ "$RC" -eq 1 ] || echo "::warning::APPEARANCE-SHOT لقطة $a و$b متطابقة — تأكيد ثانوي ضعيف (الحكم على اللون من الشجرة)"
-          done
-          echo "APPEARANCE-SHOT done"
-
       - name: Upload the gate log
         if: always()
         timeout-minutes: 5
