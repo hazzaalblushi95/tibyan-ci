@@ -55,11 +55,23 @@ def main(argv):
 
     refs = {}
     for f in files:
+        written = set()
+        with open(f, encoding='utf-8', errors='replace') as fh:
+            for line in fh:
+                # المسارات اللي الـworkflow بيكتبها بنفسه (cat > / > / tee):
+                # مش مراجع ميتة — الملف بيتولد وقت التشغيل.
+                for m in re.finditer(r'(?:cat\s*>|>|tee)\s*([^\s;|&\'"]*(?:test|tools)/[^\s;|&\'"]+)', line):
+                    written.add(m.group(1).strip())
         with open(f, encoding='utf-8', errors='replace') as fh:
             for line in fh:
                 # التعليقات مش مراجع: ذكر مسار في تعليق مش نداء عليه،
                 # والفحص كان بيطلّع نتيجة كاذبة على تعليق في build.yml.
                 if line.lstrip().startswith('#'):
+                    continue
+                # المسار اللي الـworkflow نفسه بيكتبه مش مرجع ميت:
+                # probe-licenses-screen.yml وprobe-qcf-card.yml بيعملوا
+                # `cat > test/zz_probe_*.dart` — الملف بيتولد وقت التشغيل.
+                if ('cat >' in line) or ('tee ' in line):
                     continue
                 pats = (TOKEN, TOKEN_ASSETS) if a.include_assets else (TOKEN,)
                 for m in (mm for pat in pats for mm in pat.finditer(line)):
@@ -72,6 +84,8 @@ def main(argv):
                         continue  # بادئة نمط مش مسار
                     if any(tok.startswith(pp) for pp in SKIP_PREFIX):
                         continue  # مخرج تشغيل
+                    if tok in written:
+                        continue  # الـworkflow بيكتبه بنفسه
                     refs.setdefault(tok, set()).add(os.path.basename(f))
 
     checked, missing = 0, []

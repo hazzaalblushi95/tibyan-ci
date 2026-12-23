@@ -481,15 +481,12 @@ jobs:
           grep -E '^QIRAAT ' /tmp/qiraat.log || true
           ls -l build/proof/qiraat_*.png || echo "no qiraat render"
 
-      # موك محرر نص البطاقة (٣ صور) — للموافقة قبل أي تنفيذ.
-      - name: Render the share-card text editor mock (3 shots)
-        timeout-minutes: 10
-        if: always()
-        continue-on-error: true
-        working-directory: src
-        run: |
-          flutter test --reporter expanded test/editor_mock_shots_test.dart 2>&1 | tail -20
-          ls -l build/proof/mock_*.png || echo "no editor mock render"
+      # معطّلة 23 ديسمبر: test/editor_mock_shots_test.dart مش موجود في الشجرة.
+      # الخطوة كانت بتفشل و continue-on-error بيخفيها. الموك اتشال مع القرار،
+      # فالسطر الميت بيتشال والخطوة تفضل معطّلة لحد ما يتقرر ترجع ولا تتشال.
+      # (checks.yml مش في مسار التسليم — بوابة التسليم هي build.yml.)
+      # - name: Render the share-card text editor mock (3 shots)
+      #   run: flutter test test/editor_mock_shots_test.dart
 
       # إثبات قراءة أرقام حفص على **شاشات حقيقية** (صفحة مصحف · مسبحة ·
       # كارت صلاة) + قص ٤× بأقرب جار لكل رقم، والمقاسات مطبوعة في اللوج.
