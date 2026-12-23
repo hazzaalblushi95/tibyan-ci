@@ -528,6 +528,12 @@ jobs:
           # البوابة تختبر نفسها الأول: لو ماتحمرّش على known-blocker تبقى مش بوابة.
           # تشخيص CairoNibras: التست بيقول «معلن في pubspec ومش موجود على
           # القرص». السطور دي بتحسم الاتجاه: الملف في الشجرة وقت التست ولا لأ.
+          # hafs.18.ttf معرّف مرتين (الجذر من الطبقة + kfgqpc/ من الشجرة).
+          # نفس البايتات => تعريف غامض بلا معنى ويشيل إعلان الجذر.
+          # مختلفين => خطان مختلفان تحت نفس الاسم، ولازم تجربة.
+          for H in assets/fonts/hafs.18.ttf assets/fonts/kfgqpc/hafs.18.ttf; do
+            if [ -f "$H" ]; then echo "HAFS $(sha256sum "$H" | cut -c1-16) $(stat -c%s "$H") $H"; else echo "HAFS missing $H"; fi
+          done
           echo "CAIRO-DIR $(ls -d assets/fonts/CairoNibras 2>/dev/null || echo MISSING)"
           ls -l assets/fonts/CairoNibras/ 2>/dev/null | head -8 || echo "CAIRO-FILES none"
           grep -c 'CairoNibras' pubspec.yaml | sed 's/^/CAIRO-PUBSPEC-LINES /'
