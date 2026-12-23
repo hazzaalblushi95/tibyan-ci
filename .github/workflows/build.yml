@@ -2639,6 +2639,10 @@ jobs:
           # من غير خدمة وصول — الـdump بيرجع صفر نص.)
           GATE_SHOTS=()
           GATE_FAILS=0
+          # **عدّ الوقائع مش عدّ الأعطال** (قرار الأب): نفس العيب بيتكرر ٤ مرات
+          # فيطلع «٥ فشل» وهو عطلين. بنجمع الأسماء عشان الملخص يقول
+          # distinct_fails (أعطال) و occurrences (وقائع).
+          GATE_FAIL_NAMES=()
           md5of() { md5sum "$1" | awk '{print $1}'; }
           shot_only() {
             adb exec-out screencap -p > "shot-$1.png" || true
@@ -2651,7 +2655,7 @@ jobs:
             after=$(md5of "$file")
             if [ "$before" = "$after" ]; then
               echo "::error::'$name' changed nothing on screen (md5 stayed $after)"
-              GATE_FAILS=$((GATE_FAILS+1))
+              GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("$name")
             else
               echo "TAP $name ok md5 ${before:0:8}->${after:0:8}"
             fi
@@ -2663,7 +2667,7 @@ jobs:
             before=$(md5of "/tmp/pre-$name.png")
             timeout 60 adb shell input tap "$x" "$y" || echo "::warning::the tap command failed"
             sleep 5
-            assert_focus || GATE_FAILS=$((GATE_FAILS+1))
+            assert_focus || { GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("focus:$name"); }
             adb exec-out screencap -p > "shot-$name.png" || true
             verify_change "$name" "$before" "shot-$name.png"
           }
@@ -3226,7 +3230,9 @@ jobs:
               fi
             done
             echo "GATE-FINAL pass=$GATE_PASS shots=$GATE_TOTAL present=$PRESENT focused=$GATE_FOCUS fails=$GATE_FAILS"
-            [ "$GATE_PASS" = "yes" ] || { echo "::error::device gate (final) failed: fails=$GATE_FAILS present=$PRESENT/$GATE_TOTAL"; exit 1; }
+            DISTINCT=$(printf '%s\n' "${GATE_FAIL_NAMES[@]:-}" | sort -u | grep -c . || true)
+            echo "GATE-SUMMARY distinct_fails=$DISTINCT occurrences=$GATE_FAILS present=$PRESENT/$GATE_TOTAL names=$(printf '%s ' "${GATE_FAIL_NAMES[@]:-}")"
+            [ "$GATE_PASS" = "yes" ] || { echo "::error::device gate (final) failed: distinct_fails=$DISTINCT occurrences=$GATE_FAILS present=$PRESENT/$GATE_TOTAL"; exit 1; }
 
       - name: بوابة تكرار اللقطات — لقطتين المفروض يختلفوا وطلعوا نفس البايتات
         # رن 50734527428: `shot-32-page42` = `shot-28-more` = `shot-29-about`
