@@ -1810,7 +1810,18 @@ jobs:
           ( timeout 900 flutter drive --driver=test_driver/integration_test.dart --target=integration_test/smoke_flow_test.dart -d emulator-5554 --profile > ../flow.log 2>&1 ) || true
           echo "FLOW_BUILD $(grep -oE 'assemble(Debug|Profile|Release)' ../flow.log 2>/dev/null | head -1 || echo none)"
           grep -E 'FLOW_STEP|All tests passed|Some tests failed|\[E\]' ../flow.log | head -20 || true
-          grep -q 'All tests passed' ../flow.log || { echo "::error::تدفّق الشاشات فشل — شوف ../flow.log"; tail -25 ../flow.log || true; exit 1; }
+          # **حكم التدفّق يتسجّل، ومايحبسش القارئ** (قرار الأب). رن 51389338953
+          # وقف هنا، فخمسة بنود القارئ ما اتقاسوش خالص — ولا `reader.log` اتولد.
+          # حجب إثبات بسبب عيب في الـharness أسوأ من فشل: بيخبّي خمس نتايج بدل
+          # ما يقول واحدة. والتدفّق نفسه ليه خطوة بوابته الخاصة
+          # («integration_test — البوابة») اللي بتفشل الـjob، فمفيش فشل بيتخبى.
+          if grep -q 'All tests passed' ../flow.log; then
+            echo "FLOW-VERDICT passed"
+          else
+            echo "::warning::FLOW-VERDICT failed — القارئ هيكمّل ببواباته، وفشل التدفّق مسجّل في خطوة بوابته"
+            echo "FLOW-VERDICT failed"
+            tail -25 ../flow.log || true
+          fi
 
           # لقطة لكل طور: بنستنى سطر READER_SHOT_READY <phase> ونصور ساعتها.
           for phase in open jump zoom zoom_direct missing unsupported; do
@@ -2048,6 +2059,13 @@ jobs:
         # حجب إثبات ميزة المستخدم طالبها. الخطوة دي بتنتج دليلها بنفسها،
         # وفشل الخطوات اللي قبلها بيفضل مسجّل والفشل الكلي للـjob زي ما هو.
         if: always()
+        # **`working-directory: src` كانت ناقصة**: كل مسارات اللقطات في الملف
+        # ده `../x.png` ومعناها «جذر ريبو الـCI» في كل الخطوات التانية. من غير
+        # السطر ده `..` بقى فوق الريبو، فاللقطات اتكتبت **بره** الشجرة:
+        # الرفع ما شافهاش (`appearance_mode_*.png` و`mujaf_*.png` مش في
+        # الـartifact) و`SHOT-PRECHECK present=0` رغم إن الملفات موجودة على
+        # القرص. رن 51398432108.
+        working-directory: src
         run: |
           echo "STEP-START prefs-APK"
           set -o pipefail
@@ -2068,11 +2086,13 @@ jobs:
             mode=$1; tm=$2; ac=$3
             adb shell am force-stop com.tibyan.app >/dev/null 2>&1 || true
             sleep 1
-            printf '%s\n' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>" \
-              "<map>" \
-              "    <long name=\"flutter.themeMode\" value=\"$tm\" />" \
-              "    <long name=\"flutter.accent\" value=\"$ac\" />" \
-              "</map>" > /tmp/prefs.xml
+            # **دمج مش استبدال**: `cat >` كان بيكتب الملف كامل، وفيه
+            # `flutter.guestMode` اللي بوابة الإقلاع بتقراه (main.dart:120)،
+            # فالتطبيق كان بيقلع على شاشة الدخول — لقطتين بنفس البايتات
+            # (1089795) و#F8EEDA في الوضعين الغامقين. رن 51398432108.
+            adb shell run-as com.tibyan.app cat shared_prefs/FlutterSharedPreferences.xml 2>/dev/null | tr -d '\r' > /tmp/prefs-in.xml || true
+            python3 "$GITHUB_WORKSPACE/tools/mujaf_prefs_merge.py" --in /tmp/prefs-in.xml --out /tmp/prefs.xml --theme "$tm" --accent "$ac" \
+              || { echo "::error::MUJAF-PREFS-MERGE فشل للوضع $mode"; MODE_FAIL=1; continue; }
             adb shell "run-as com.tibyan.app sh -c 'cat > shared_prefs/FlutterSharedPreferences.xml'" < /tmp/prefs.xml || true
             BACK=$(adb shell run-as com.tibyan.app cat shared_prefs/FlutterSharedPreferences.xml 2>/dev/null | tr -d '\r' || true)
             echo "MUJAF_PREFS $mode themeMode=$tm accent=$ac"
@@ -2083,6 +2103,13 @@ jobs:
             fi
             if ! printf '%s' "$BACK" | grep -q "flutter.accent\" value=\"$ac\""; then
               echo "::error::MUJAF-PREFS الوضع $mode — accent=$ac ماتكتبش"
+              MODE_FAIL=1
+              continue
+            fi
+            # **بوابة الإقلاع لازم تفضل مفتوحة**: من غيرها التطبيق بيقلع على
+            # شاشة الدخول والقياس بيقيس شاشة تانية.
+            if ! printf '%s' "$BACK" | grep -q 'flutter.guestMode" value="true"'; then
+              echo "::error::MUJAF-PREFS الوضع $mode — guestMode مش مفتوح، التطبيق هيقف على بوابة الدخول والقياس باطل"
               MODE_FAIL=1
               continue
             fi
@@ -2228,12 +2255,18 @@ jobs:
           set -o pipefail
           echo "STEP-START shots-precheck"
           BAD=0; N=0
+          # **أوضاع القراءة كمان**: لقطاتها هي دليل بند «الإعدادات لازم تبان»،
+          # وكانت بتتكتب بره الشجرة (رن 51398432108) فماكانتش تتأكد ولا تترفع.
           for f in ../reader_open.png ../reader_jump.png ../reader_zoom.png \
-                   ../reader_missing.png ../reader_unsupported.png ../reader_resume.png; do
+                   ../reader_missing.png ../reader_unsupported.png ../reader_resume.png \
+                   ../appearance_mode_0.png ../appearance_mode_1.png ../appearance_mode_2.png \
+                   ../mujaf_nahari.png ../mujaf_layli.png ../mujaf_anabi.png; do
             if [ ! -f "$f" ]; then echo "SHOT-MISSING $f"; BAD=$((BAD+1)); continue; fi
             SZ=$(stat -c%s "$f"); N=$((N+1))
             MAGIC=$(head -c 8 "$f" | od -An -tx1 | tr -d ' \n')
-            echo "SHOT $f bytes=$SZ magic=$MAGIC"
+            # **md5 مربوط بالرن**: md5 متكرر بين رنّين = لقطة قديمة (`staleShot`)
+            # مش إثبات. الرقم لازم يتقري من الملف نفسه ومعاه رقم الرن.
+            echo "SHOT $f bytes=$SZ magic=$MAGIC md5=$(md5sum "$f" | cut -d' ' -f1) run=$GITHUB_RUN_ID"
             [ "$SZ" -gt 20000 ] || { echo "::error::SHOT-SMALL $f $SZ bytes"; BAD=$((BAD+1)); }
             [ "$MAGIC" = "89504e470d0a1a0a" ] || { echo "::error::SHOT-NOT-PNG $f"; BAD=$((BAD+1)); }
           done
@@ -2277,6 +2310,10 @@ jobs:
             reader_resume.png
             audit.log
             shot_*.png
+            appearance.log
+            appearance_mode_*.png
+            mujaf_state.log
+            mujaf_*.png
           if-no-files-found: error
           retention-days: 14
 

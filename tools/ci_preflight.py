@@ -29,7 +29,10 @@ TOKEN = re.compile(r'(?<![\w/.-])((?:test|tools)/[A-Za-z0-9_./\u0600-\u06FF-]+)'
 TOKEN_ASSETS = re.compile(r'(?<![\w/.-])(assets/[A-Za-z0-9_./-]+)')
 # مسارات بنكتبها في الرسائل أو التعليقات ومش لازم توجد كملفات
 SKIP_SUFFIX = ('.dart.bak',)
-SKIP_CONTAINS = ('${', '$GITHUB', '*.', 'XXXX')
+# **`flutter_assets/` مسار جوه الـAPK مش في الشجرة**: `assets/flutter_assets/
+# assets/data/daily_content.json` بيتقرا بـ`unzip -p` من الـAPK بعد البناء،
+# فوجوده في الشجرة مستحيل أصلًا. رن 51398432108 طلّع ٦ نتائج كاذبة منهن.
+SKIP_CONTAINS = ('${', '$GITHUB', '*.', 'XXXX', 'flutter_assets/')
 # مخرجات تشغيل مش أصول: مجلد فشل الـgoldens بيتولد وقت flutter test.
 SKIP_PREFIX = ('test/goldens/failures',)
 
@@ -76,6 +79,11 @@ def main(argv):
                 pats = (TOKEN, TOKEN_ASSETS) if a.include_assets else (TOKEN,)
                 for m in (mm for pat in pats for mm in pat.finditer(line)):
                     tok = m.group(1).rstrip('.,:;)')
+                    # **نمط مش مسار**: `assets/share_themes/0*.jpg` بيتقري
+                    # كـ`assets/share_themes/0` لأن الـregex بيقف عند `*`.
+                    # المحرف اللي بعد المطابقة بيقول إنها glob مش ملف.
+                    if line[m.end():m.end() + 1] == '*':
+                        continue
                     if any(s in tok for s in SKIP_CONTAINS):
                         continue
                     if tok.endswith(SKIP_SUFFIX):
