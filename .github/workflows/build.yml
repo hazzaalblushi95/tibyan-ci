@@ -2769,6 +2769,10 @@ jobs:
             GATE_SHOTS=()
             GATE_FAILS=0
             GATE_FOCUS=0
+            # **المتغيرات مابتنتقلش بين الخطوات**: GATE_FAIL_NAMES اللي في
+            # خطوة الإقلاع مش موجودة هنا. من غير التهيئة دي الملخص كان
+            # هيطبع distinct_fails=0 occurrences=5 — ملخص بيكدب.
+            GATE_FAIL_NAMES=()
             focus_ok() {
               adb shell dumpsys window 2>/dev/null | grep -q "mCurrentFocus.*$PKG" && return 0
               adb shell dumpsys activity activities 2>/dev/null | grep -q "topResumedActivity.*$PKG"
@@ -2818,7 +2822,7 @@ jobs:
               # ومفيش FATAL كان متسجّل، لأن فحص الكراش كان في خطوة الإقلاع
               # قبل الدوس. بنسحب آخر اللوج هنا عشان السبب يبان.
               adb logcat -d -t 400 2>/dev/null | grep -iE "FATAL EXCEPTION|AndroidRuntime|E/flutter|ANR in|Force finishing|Process .* has died" | tail -20 || true
-              GATE_FAILS=$((GATE_FAILS+1))
+              GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("shot:$1")
               GATE_SHOTS+=("FAILED:$1")
             }
             # التطبيق خرج من المقدمة؟ محاولة إعادة تشغيل واحدة قبل الحكم.
@@ -2870,7 +2874,7 @@ jobs:
               shot "$1" || return 1
               if ! paper_ok; then
                 echo "::error::SHOT $1 — مفيش بكسلات ورق في منتصف الشاشة (مش صفحة مصحف)"
-                GATE_FAILS=$((GATE_FAILS+1)); return 1
+                GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("paper:$1"); return 1
               fi
             }
             # إعادة تشغيل + انتظار الفوكس. الرن اللي فات أعاد التشغيل وفشل
@@ -2884,7 +2888,7 @@ jobs:
                 if focus_ok; then echo "[$(date -u +%H:%M:%S)] app focused after $((i*4))s"; GATE_FOCUS=$((GATE_FOCUS+1)); return 0; fi
               done
               echo "::error::relaunch — التطبيق مش في الفورجراوند بعد ٦٠ ثانية: $(focus_now)"
-              GATE_FAILS=$((GATE_FAILS+1)); return 1
+              GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("relaunch"); return 1
             }
             # **فتح المصحف بالنتيجة مش بالإحداثي**: الشريط السفلي ٥ تبويبات
             # (الإعدادات · القبلة · المشكاة · المصحف · الرئيسية) والمصحف عند x≈365.
@@ -2921,8 +2925,64 @@ jobs:
               tapxy "$NAV_X" "$NAV_Y"
               sleep 5
               if ! paper_ok; then echo "NAV sheet opened (tab العمود ٢)"; return 0; fi
-              echo "::error::NAV sheet never opened (tab at $NAV_X,$NAV_Y — العمود ٢ من ٥)"
-              GATE_FAILS=$((GATE_FAILS+1)); return 1
+              # **مش بنحكم قبل الضابط الموجب** (طلب الأب ٢٣:٤٤): «عندنا دليل
+              # إنه بيفشل، ومفيش دليل إنه بينجح». الدوس اللي مابيوصلش بيبان
+              # بالظبط زي تبويب مش بيفتح. probe_bar بتفرّق بينهم.
+              probe_bar
+              case "$(cat /tmp/probe-verdict.txt 2>/dev/null || echo UNKNOWN)" in
+                DEAD_TAP)
+                  echo "::error::NAV — الدوس نفسه مش واصل (PROBE-1 مانقّلش الشاشة). العيب في الأداة، مش في التطبيق"
+                  GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("nav:dead_tap"); return 1 ;;
+                BAR_NOT_AT_Y)
+                  echo "::error::NAV — الإحداثي غلط: تبويب الرئيسية على نفس الـy مانقّلش (PROBE-2). مش عيب تطبيق"
+                  GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("nav:bar_not_at_y"); return 1 ;;
+                REAL_DEFECT)
+                  echo "::error::NAV sheet never opened (tab at $NAV_X,$NAV_Y — العمود ٢ من ٥) · الضابط الموجب عدّى: الدوس شغال والتبويب اللي جنبه بينقّل ⇒ عيب حقيقي"
+                  GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("nav:sheet_never_opened"); return 1 ;;
+                *)
+                  echo "::error::NAV sheet never opened (tab at $NAV_X,$NAV_Y) — والضابط الموجب مرجعش حكم"
+                  GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("nav:probe_unknown"); return 1 ;;
+              esac
+            }
+            # **الضابط الموجب لـsmoke-test** — التلات قياسات بنفس `tapxy` ونفس
+            # `md5of`، في نفس اللحظة، على نفس الجهاز:
+            #   PROBE-1 (270,480): سلوك موثّق في `line_page.dart:1231` — ضغطة على
+            #            مكان فاضي في صفحة المصحف بتظهر الكروم ⇒ الشاشة لازم تتغيّر.
+            #   PROBE-3 (NAV_X,NAV_Y): المشتبه — هل الشيت فتح؟ (ورق اختفى = فتح)
+            #   PROBE-2 (NAV_W*9/10,NAV_Y): تبويب الرئيسية في **نفس الصف** — لو ده
+            #            مانقّلش، فالإحداثي غلط مش التطبيق.
+            # الحكم: probe1=same ⇒ الدوس مش واصل. probe2=same ⇒ الشريط مش على y.
+            #        الاتنين changed والمشتبه مفتحش ⇒ عيب حقيقي في التطبيق.
+            probe_bar() {
+              local b1 b2 b3 p1 p2 p3 PX V
+              adb exec-out screencap -p > /tmp/probe1-before.png || true
+              b1=$(md5of /tmp/probe1-before.png)
+              tapxy 270 480
+              sleep 4
+              adb exec-out screencap -p > probe1-chrome.png || true
+              p1=$(md5of probe1-chrome.png)
+              if [ "$b1" = "$p1" ]; then P1=same; else P1=changed; fi
+              adb exec-out screencap -p > /tmp/probe3-before.png || true
+              b3=$(md5of /tmp/probe3-before.png)
+              tapxy "$NAV_X" "$NAV_Y"
+              sleep 5
+              adb exec-out screencap -p > probe3-suspect.png || true
+              p3=$(md5of probe3-suspect.png)
+              if paper_ok; then P3=not_opened; else P3=opened; fi
+              adb exec-out screencap -p > /tmp/probe2-before.png || true
+              b2=$(md5of /tmp/probe2-before.png)
+              PX=$(( NAV_W * 9 / 10 ))
+              tapxy "$PX" "$NAV_Y"
+              sleep 5
+              adb exec-out screencap -p > probe2-home.png || true
+              p2=$(md5of probe2-home.png)
+              if [ "$b2" = "$p2" ]; then P2=same; else P2=changed; fi
+              if [ "$P1" = same ]; then V=DEAD_TAP
+              elif [ "$P2" = same ]; then V=BAR_NOT_AT_Y
+              elif [ "$P3" = opened ]; then V=NO_DEFECT
+              else V=REAL_DEFECT; fi
+              echo "PROBE-RESULT probe1=$P1 probe2=$P2 probe3_sheet=$P3 verdict=$V nav=$NAV_X,$NAV_Y home=$PX,$NAV_Y"
+              echo "$V" > /tmp/probe-verdict.txt
             }
             # **ملاحظة (٢٠/١٢ ٠٧:٠٠):** مسار الاختبار الآلي بالـextras اتشال من
             # التطبيق — الأب رفض أي كود تست في نسخة بتتوزّع، و`isMinifyEnabled
@@ -2961,7 +3021,7 @@ jobs:
                 if focus_ok; then echo "RELAUNCH focused after $((i*4))s"; GATE_FOCUS=$((GATE_FOCUS+1)); return 0; fi
               done
               echo "::error::RELAUNCH — التطبيق مش في الفورجراوند بعد ٦٠ ثانية (cmd: am start -n $COMP)"
-              GATE_FAILS=$((GATE_FAILS+1)); return 1
+              GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("relaunch2"); return 1
             }
             open_mushaf() {
               for x in 365 340 390 320; do
@@ -2970,7 +3030,7 @@ jobs:
                 if paper_ok; then echo "MUSHAF opened at x=$x y=880"; return 0; fi
               done
               echo "::error::MUSHAF never opened (tried x=365/340/390/320 at y=880)"
-              GATE_FAILS=$((GATE_FAILS+1)); return 1
+              GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("mushaf_never_opened"); return 1
             }
             adb shell am force-stop "$PKG" || true
             sleep 2
@@ -2999,7 +3059,7 @@ jobs:
             SEL=$(md5of shot-42-page1-selected.png 2>/dev/null || echo none)
             if [ "$SEL" = "$BEFORE_SEL" ]; then
               echo "::error::HIGHLIGHT — اللقطة زي الصفحة العادية: مفيش تظليل اتحدد"
-              GATE_FAILS=$((GATE_FAILS+1))
+              GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("highlight")
             else
               echo "HIGHLIGHT selected (md5 ${BEFORE_SEL:0:8}->${SEL:0:8})"
             fi
@@ -3146,7 +3206,7 @@ jobs:
             done
             if [ "$HOME_OK" != "yes" ]; then
               echo "::error::HOME — التطبيق واقف على بوابة الدخول مش على الرئيسية"
-              GATE_FAILS=$((GATE_FAILS+1))
+              GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("home")
             fi
             adb shell input swipe 270 700 270 300 350 || true
             sleep 3
@@ -3162,7 +3222,7 @@ jobs:
             AFTER=$(md5of shot-41-wird.png 2>/dev/null || echo none)
             if [ "$AFTER" = "$BEFORE" ]; then
               echo "::error::WIRD — الشاشة ماتغيّرتش بعد دوسة $WIRD_XY"
-              GATE_FAILS=$((GATE_FAILS+1))
+              GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("wird")
             else
               echo "WIRD screen captured (md5 ${BEFORE:0:8}->${AFTER:0:8})"
             fi
