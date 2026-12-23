@@ -1361,7 +1361,7 @@ jobs:
         timeout-minutes: 15
         working-directory: src
         run: |
-          echo "STEP-START "
+          echo "STEP-START step-name-unnamed"
           set -uo pipefail
           flutter test test/mushaf_audio_test.dart --reporter expanded 2>&1 | tee ../mushaf-unit.log || true
           grep -E 'RIGHT_INVARIANT|Some tests failed|All tests passed|expected:|actual:' ../mushaf-unit.log | head -20 || true
@@ -1376,7 +1376,7 @@ jobs:
         timeout-minutes: 25
         working-directory: src
         run: |
-          echo "STEP-START "
+          echo "STEP-START step-name-unnamed"
           set -uo pipefail
           files=$(awk -F' :: ' '/^test\//{print $1}' test/known-failures.txt | sort -u | tr '\n' ' ')
           echo "FILES: $files"
@@ -1462,7 +1462,7 @@ jobs:
         if: always()
         timeout-minutes: 10
         run: |
-          echo "STEP-START "
+          echo "STEP-START step-name-unnamed"
           set -uo pipefail
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
@@ -1485,7 +1485,7 @@ jobs:
         if: always()
         timeout-minutes: 5
         run: |
-          echo "STEP-START "
+          echo "STEP-START step-name-unnamed"
           set -uo pipefail
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
@@ -1537,7 +1537,7 @@ jobs:
         timeout-minutes: 20
         working-directory: src
         run: |
-          echo "STEP-START "
+          echo "STEP-START step-name-unnamed"
           set -uo pipefail
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
@@ -1582,7 +1582,7 @@ jobs:
         timeout-minutes: 35
         working-directory: src
         run: |
-          echo "STEP-START "
+          echo "STEP-START step-name-unnamed"
           set -uo pipefail
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
@@ -1642,7 +1642,7 @@ jobs:
         timeout-minutes: 20
         working-directory: src
         run: |
-          echo "STEP-START "
+          echo "STEP-START step-name-unnamed"
           set -uo pipefail
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
@@ -1708,7 +1708,7 @@ jobs:
         timeout-minutes: 30
         working-directory: src
         run: |
-          echo "STEP-START "
+          echo "STEP-START step-name-unnamed"
           set -uo pipefail
           export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
           export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
@@ -2041,7 +2041,7 @@ jobs:
         if: always()
         working-directory: src
         run: |
-          echo "STEP-START "
+          echo "STEP-START step-name-unnamed"
           set -o pipefail
           trap 'echo "::error::MUJAF-STATE-FAIL at line $LINENO (rc=$?)"' ERR
           echo "STEP-START mujaf-state" 
@@ -2104,7 +2104,7 @@ jobs:
         if: always()
         working-directory: src
         run: |
-          echo "STEP-START "
+          echo "STEP-START step-name-unnamed"
           set -o pipefail
           trap 'echo "::error::APPEARANCE-SHOT-FAIL at line $LINENO (rc=$?)"' ERR
           echo "STEP-START appearance-shots" 
