@@ -27,6 +27,9 @@ FIELDS = ('test', 'severity', 'close', 'age', 'deferred-by', 'owner',
 # تحذيرات مرة واحدة أسهل في التجاهل من تحذير بيظهر واحد واحد.
 STALE_DAYS = 14
 DUE_SOON_DAYS = 3
+# **«مش في إيدنا» ≠ «في إيدنا ومستني قرار»** (قرار الأب ٢٤/١٢ ٠٠:٢٩):
+# `plugin-mock` مستني حاجة برّه؛ `obsolete-tool` عارض ميت وقراره عندنا.
+EXTERNAL_BLOCKERS = {'plugin-mock'}
 # `OPEN_DEFECTS_TODAY=YYYY-MM-DD` للاختبار؛ وإلا تاريخ اليوم الحقيقي.
 TODAY = os.environ.get('OPEN_DEFECTS_TODAY')
 TEST_LINE = '^test: '
@@ -148,8 +151,10 @@ def main(argv):
         age_days = d.get('_age_days')
         left = d.get('_days_left')
         if d.get('_blocked'):
-            state = ' BLOCKED-EXTERNAL (%dd waiting · %s)' % (
-                age_days or 0, d.get('blockedBy'))
+            kind = ('external' if d.get('blockedBy') in EXTERNAL_BLOCKERS
+                    else 'ours')
+            state = ' BLOCKED-%s (%dd waiting · %s)' % (
+                kind.upper(), age_days or 0, d.get('blockedBy'))
         elif d.get('_stale'):
             state = ' STALE (%dd late)' % abs(left) if left is not None else ' STALE'
         elif d.get('_due_soon'):
@@ -176,9 +181,17 @@ def main(argv):
     stale_n = sum(1 for d in defects.values() if d.get('_stale'))
     soon_n = sum(1 for d in defects.values() if d.get('_due_soon'))
     blocked_n = sum(1 for d in defects.values() if d.get('_blocked'))
+    ext_n = sum(1 for d in defects.values()
+                if d.get('blockedBy') in EXTERNAL_BLOCKERS)
+    ours_n = sum(1 for d in defects.values()
+                 if d.get('_blocked') and d.get('blockedBy') not in EXTERNAL_BLOCKERS)
+    from collections import Counter
+    brk = ','.join('%s:%d' % kv for kv in
+                   sorted(Counter(d.get('blockedBy') for d in defects.values()
+                                  if d.get('_blocked')).items())) or '-'
     print('OPEN-DEFECTS-SUMMARY defects=%d stale=%d blocked_external=%d '
-          'due_within_%dd=%d owners=%s'
-          % (len(defects), stale_n, blocked_n, DUE_SOON_DAYS, soon_n,
+          'blocked_ours=%d blocked_breakdown=%s due_within_%dd=%d owners=%s'
+          % (len(defects), stale_n, ext_n, ours_n, brk, DUE_SOON_DAYS, soon_n,
              ','.join(sorted({d.get('owner', '?') for d in defects.values()}))))
     if errors and '--check' in flags:
         return 1
