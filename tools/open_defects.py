@@ -95,8 +95,18 @@ def read_open_defects(path):
             if du:
                 errors.append('العيب المفتوح «%s»: deferredUntil مش تاريخ ISO (%s)' % (key, du))
             due = None
+        # **`STALE` تقيس التأخير، و`BLOCKED` تقيس الانتظار** (قرار الأب
+        # ٢٤/١٢ ٠٠:٢٨): بند مستني حاجة برّه (`blockedBy`) مش متأخر — خلطهم
+        # بيخلّي التحذير يقول «حد اتأخر» وهو مستني، ويشوّش على اللي بيتحرك.
+        d['_blocked'] = bool((d.get('blockedBy') or '').strip())
         if due is not None:
             d['_days_left'] = (due - today).days
+        else:
+            d['_days_left'] = None
+        if d['_blocked']:
+            d['_stale'] = False
+            d['_due_soon'] = False
+        elif d['_days_left'] is not None:
             d['_stale'] = d['_days_left'] < 0
             d['_due_soon'] = 0 <= d['_days_left'] <= DUE_SOON_DAYS
         else:
@@ -137,7 +147,10 @@ def main(argv):
         print('     close: %s' % d.get('close', '?'))
         age_days = d.get('_age_days')
         left = d.get('_days_left')
-        if d.get('_stale'):
+        if d.get('_blocked'):
+            state = ' BLOCKED-EXTERNAL (%dd waiting · %s)' % (
+                age_days or 0, d.get('blockedBy'))
+        elif d.get('_stale'):
             state = ' STALE (%dd late)' % abs(left) if left is not None else ' STALE'
         elif d.get('_due_soon'):
             state = ' DUE in %dd' % left
@@ -162,8 +175,10 @@ def main(argv):
         return 1
     stale_n = sum(1 for d in defects.values() if d.get('_stale'))
     soon_n = sum(1 for d in defects.values() if d.get('_due_soon'))
-    print('OPEN-DEFECTS-SUMMARY defects=%d stale=%d due_within_%dd=%d owners=%s'
-          % (len(defects), stale_n, DUE_SOON_DAYS, soon_n,
+    blocked_n = sum(1 for d in defects.values() if d.get('_blocked'))
+    print('OPEN-DEFECTS-SUMMARY defects=%d stale=%d blocked_external=%d '
+          'due_within_%dd=%d owners=%s'
+          % (len(defects), stale_n, blocked_n, DUE_SOON_DAYS, soon_n,
              ','.join(sorted({d.get('owner', '?') for d in defects.values()}))))
     if errors and '--check' in flags:
         return 1
