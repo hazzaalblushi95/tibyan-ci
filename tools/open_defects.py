@@ -22,7 +22,7 @@ TEST_LINE = '^test: '
 
 def read_open_defects(path):
     """-> (defects dict key->fields, errors list, stats dict)."""
-    defects, errors = {}, [], {'lines': 0, 'test_lines': 0}
+    defects, errors, stats = {}, [], {'lines': 0, 'test_lines': 0}
     try:
         with open(path, encoding='utf-8') as f:
             raw = f.read().splitlines()
