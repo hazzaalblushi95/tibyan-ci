@@ -1970,30 +1970,46 @@ jobs:
             # التشغيل نفسه — اتشال بالغلط في تعديل سابق، و set -x هو اللي مسكه.
             adb logcat -c || true
             ( adb logcat -s flutter:I > "../mujaf_$mode.logcat" 2>&1 & ) || true
-            ( timeout 900 flutter test integration_test/mushaf_theme_test.dart \
+            # **flutter drive --keep-app-running زي القارئ**: `flutter test` بيعمل
+            # uninstall في الآخر، فبيانات التطبيق بتتمسح و`run-as` مش بيلاقي حاجة
+            # (رنات 51238590894 و51250505692). الـdrive بيسيب التطبيق متثبت.
+            ( timeout 900 flutter drive --driver=test_driver/integration_test.dart \
+                --target=integration_test/mushaf_theme_test.dart \
                 --dart-define=MUJAF_MODE=$mode -d emulator-5554 \
-                --reporter expanded > ../mujaf_$mode.log 2>&1 ) &
+                --keep-app-running > ../mujaf_$mode.log 2>&1 ) &
             RUNPID=$!
             # اللقطة مربوطة بسطر الوضع مش بالترتيب: بنقرا logcat الحيّ، ولما
             # نشوف MUJAF_THEME_BG mode=<mode> بنصوّر. كده مستحيل ناخد صورتين
             # لنفس الوضع، ولو وضع ماطبعش سطره صورته ناقصة صراحةً.
-            SEEN=0
+            adb shell run-as com.tibyan.app rm -f app_flutter/mujaf_bg.txt >/dev/null 2>&1 || true
+            GOT=""
             for i in $(seq 1 900); do
-              if grep -q "MUJAF_THEME_BG mode=$mode " "../mujaf_$mode.logcat" 2>/dev/null; then
-                SEEN=1
-                break
-              fi
+              GOT=$(adb shell run-as com.tibyan.app cat app_flutter/mujaf_bg.txt 2>/dev/null | tr -d '\r' || true)
+              case "$GOT" in mode=*) break ;; esac
+              GOT=""
               sleep 1
             done
-            if [ "$SEEN" != 1 ]; then
-              echo "::error::MUJAF-MODE سطر الوضع $mode ماظهرش في logcat — الصورة ناقصة"
+            # **مفيش لقطة من غير قيمة فعلية**: الملف فاضي يعني الثيم ماتطبقش.
+            if [ -z "$GOT" ]; then
+              echo "::error::MUJAF-FILE ملف اللون فاضي في وضع $mode — الصورة متتصوّرش"
               MODE_FAIL=1
               wait "$RUNPID" || true
+              adb shell am force-stop com.tibyan.app || true
               continue
             fi
-            echo "MUJAF_MODE_SEEN $mode"
+            echo "MUJAF_FILE $mode $GOT"
             sleep 3
             adb exec-out screencap -p > "../mujaf_$mode.png" || true
+            # **اقفل الوضع قبل اللي بعده**: عملية شغّالة من الوضع القديم تعني
+            # إن اللقطة الجديدة تطلع للوضع القديم.
+            adb shell am force-stop com.tibyan.app || true
+            GONE=""
+            for i in $(seq 1 20); do
+              GONE=$(adb shell pidof com.tibyan.app 2>/dev/null | tr -d '\r' || true)
+              [ -z "$GONE" ] && break
+              sleep 1
+            done
+            [ -z "$GONE" ] || { echo "::error::MUJAF-STOP التطبيق لسه شغّال بعد $mode (pid=$GONE)"; MODE_FAIL=1; }
             # التست بيصوّر بنفسه على /sdcard — مفيش polling ولا ملف جوّه بيانات
             # التطبيق (بيتمسح مع الـuninstall اللي flutter test بيعمله).
             wait "$RUNPID" || true
