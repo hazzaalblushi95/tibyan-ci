@@ -1972,10 +1972,28 @@ jobs:
                 --dart-define=MUJAF_MODE=$mode -d emulator-5554 \
                 --reporter expanded > ../mujaf_$mode.log 2>&1 ) &
             RUNPID=$!
+            # التصوير من برّه: التطبيق مالوش حق كتابة على /sdcard
+            # (رن 51230578595: Operation not permitted). التست بيسيب الشاشة
+            # معروضة ٩٠ ثانية؛ الـCI بيستنى العملية، ينوّم ٢٥ ثانية، ويصوّر.
+            PIDAPP=""
+            for i in $(seq 1 240); do
+              PIDAPP=$(adb shell pidof com.tibyan.app 2>/dev/null | tr -d '\r' || true)
+              [ -n "$PIDAPP" ] && break
+              sleep 1
+            done
+            if [ -z "$PIDAPP" ]; then
+              echo "::error::MUJAF-PID التطبيق ماشتغلش في وضع $mode"
+              MODE_FAIL=1
+              wait "$RUNPID" || true
+              continue
+            fi
+            echo "MUJAF_PID $mode pid=$PIDAPP"
+            sleep 25
+            adb exec-out screencap -p > "../mujaf_$mode.png" || true
             # التست بيصوّر بنفسه على /sdcard — مفيش polling ولا ملف جوّه بيانات
             # التطبيق (بيتمسح مع الـuninstall اللي flutter test بيعمله).
             wait "$RUNPID" || true
-            adb pull "/sdcard/mujaf_$mode.png" "../mujaf_$mode.png" >/dev/null 2>&1 || true
+            ls -l "../mujaf_$mode.png" 2>/dev/null || true
             grep -E 'MUJAF_THEME_BG|MUJAF_SCREENCAP' "../mujaf_$mode.log" | tail -2 || true
             GOT=$(grep -oE 'MUJAF_THEME_BG mode=[^ ]+ px=#[0-9A-Fa-f]+' "../mujaf_$mode.log" | tail -1)
             if [ -z "$GOT" ]; then
