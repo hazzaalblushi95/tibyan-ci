@@ -2023,6 +2023,7 @@ jobs:
       - name: "٢١ب — أوضاع القراءة: قراءة الحالة من الشجرة (بوابة)"
         timeout-minutes: 30
         if: always()
+        working-directory: src
         run: |
           set -o pipefail
           trap 'echo "::error::MUJAF-STATE-FAIL at line $LINENO (rc=$?)"' ERR
