@@ -525,6 +525,8 @@ jobs:
         working-directory: src
         run: |
           set -o pipefail
+          # البوابة تختبر نفسها الأول: لو ماتحمرّش على known-blocker تبقى مش بوابة.
+          python3 tools/test_gate.py --self-test 2>&1 | tee test-gate-self-test.log
           python3 tools/test_gate.py 2>&1 | tee test-gate.log
 
       # كل المستودع: معلومة بس، مش بوابة.
