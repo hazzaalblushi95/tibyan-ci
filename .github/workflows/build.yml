@@ -2748,26 +2748,6 @@ jobs:
           }
           # ١) بوابة الدخول (لقطة مرجعية، مفيش دوسة).
           shot_only 01-entry
-          # ٢أ) **تسجيل الدخول بجوجل — إثبات مش ادّعاء** (قرار الأب ٢٤/١٢):
-          # بنقيس حسابات جوجل على الجهاز الأول، وبعدها بندوس «تسجيل الدخول»
-          # (الزرار ٣٧..٥٠٣ × ٧٣٠..٧٨٢ مقيس من shot-01-entry) ونصوّر اللي بيظهر.
-          # لو الجهاز مفيهوش حساب جوجل، اللقطة هي الدليل — ومتقولش «شغال».
-          GOOGLE_ACCTS=$(adb shell dumpsys account 2>/dev/null | grep -c 'type=com.google' || true)
-          echo "GOOGLE-ACCOUNTS count=${GOOGLE_ACCTS:-0}"
-          # **بـadb خام مش بـtapxy/shot** (رن ٥١٥٥٠٠١١٦٩٦: الدالتين دول
-          # معرّفين في الخطوة التانية مش هنا، فالخطوة طلعت `tapxy: command not
-          # found` و`shot: command not found` ومفيش لقطة اتاخدت أصلًا).
-          adb exec-out screencap -p > "shot-01b-signin.png" || true
-          timeout 60 adb shell input tap 270 756 || true
-          sleep 10
-          adb exec-out screencap -p > "shot-01b-signin.png" || true
-          echo "SIGNIN-FOCUS $(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus || true)"
-          # **مش keyevent 4**: الرجوع طلّع التطبيق على اللانشر (nexuslauncher)
-          # فسبع دوسات بعده فشلت بـ«the foreground app is not com.tibyan.app».
-          # بنرجّع التطبيق صريح بـmonkey ونتأكد إنه في المقدمة.
-          timeout 60 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
-          sleep 8
-          assert_focus || { echo "::warning::التطبيق مش في المقدمة بعد لقطة تسجيل الدخول — بندوس دخول كضيف على أي حال"; }
           # ٢) «دخول كضيف» — إحداثيات من لقطة ٥٤٠×٩٦٠ الحقيقية (الزرار ٣٧..٥٠٣ × ٨٠٨..٨٨٤).
           tap_verify 02-after-guest 270 846
           # ٣) سهم الرجوع في المصحف → الرئيسية.
@@ -2789,6 +2769,25 @@ jobs:
           adb shell input swipe 270 700 270 250 300 >/dev/null 2>&1 || true
           sleep 3
           shot_only 09-home-scrolled
+          # --- **تسجيل الدخول بجوجل — إثبات مش ادّعاء** (قرار الأب ٢٤/١٢).
+          # **مكانه آخر التدفّق عن قصد** (رن ٥١٥٦٠٧٦٨٠١٢: لما كان في الأول،
+          # الدوسة فتحت شاشة الدخول فبقت دوسات ٠٤ و٠٥ بتقع على شاشة تانية ⇒
+          # «changed nothing» + لقطتين متكررين + ٦ أعطال). الفحص مايلمسش بوابة.
+          # المقيس من shot-01-entry وshot-01b-signin.png الحقيقيتين:
+          #   «تسجيل الدخول» (٢٧٠,٧٥٦) ⇒ شاشة فيها «الدخول بحساب جوجل» (٢٧٠,٧١٣)
+          GOOGLE_ACCTS=$(adb shell dumpsys account 2>/dev/null | grep -c 'type=com.google' || true)
+          echo "GOOGLE-ACCOUNTS count=${GOOGLE_ACCTS:-0}"
+          timeout 60 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+          sleep 10
+          adb exec-out screencap -p > "shot-01b-signin.png" || true
+          timeout 60 adb shell input tap 270 756 || true
+          sleep 10
+          adb exec-out screencap -p > "shot-01b-signin.png" || true
+          timeout 60 adb shell input tap 270 713 || true
+          sleep 14
+          adb exec-out screencap -p > "shot-01c-google.png" || true
+          echo "SIGNIN-FOCUS $(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus || true)"
+          echo "SIGNIN-LOGCAT $(adb logcat -d 2>/dev/null | grep -iE 'sign_in|GoogleSignIn|ApiException|firebase_auth|DEVELOPER_ERROR|10:' | tail -5 | tr '\n' '|')"
           # أي لقطتين متطابقتين = دوسة راحت على مكان تاني.
           GATE_TOTAL=${#GATE_SHOTS[@]}
           GATE_UNIQUE=$(md5sum "${GATE_SHOTS[@]}" | awk '{print $1}' | sort -u | wc -l)
