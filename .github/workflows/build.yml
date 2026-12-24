@@ -3455,7 +3455,14 @@ jobs:
             if [ -z "$prev" ]; then seen[$h]="$f"; continue; fi
             case "$prev|$f" in
               shot-qibla-1.png\|shot-qibla-2.png|shot-qibla-2.png\|shot-qibla-1.png)
-                echo "SMOKE-DUP-ALLOWED $prev == $f (مقصود)";;
+                echo "SMOKE-DUP-ALLOWED $prev == $f (مقصود: شاشة القبلة ثابتة بين اللقطتين)";;
+              # **`shot-02.png` مش لقطة خطوة** — بتتاخد بعد تسجيل الشاشة وقبل
+              # أول دوسة، عشان نتأكد إن التطبيق لسه عايش. فهي بتشوف **نفس**
+              # شاشة الدخول اللي `shot-01-entry` بتشوفها، والتطابق هنا هو
+              # السلوك الصح مش عيب. (رن 51486001005: ده كان الفشل الوحيد في
+              # الـsmoke كله، والباقي `distinct_fails=0 present=19/19`.)
+              shot-01-entry.png\|shot-02.png|shot-02.png\|shot-01-entry.png)
+                echo "SMOKE-DUP-ALLOWED $prev == $f (مقصود: shot-02 لقطة حياة بعد التسجيل مش لقطة خطوة)";;
               *)
                 echo "::error::لقطتين المفروض يختلفوا وطلعوا نفس البايتات: $prev == $f (md5=$h)"
                 echo "DUP-PAIR $prev == $f"
