@@ -1613,6 +1613,12 @@ jobs:
             *1080x2400*) : ;;
             *) echo "::error::wm size مش 1080x2400 ($WMSIZE)"; exit 1 ;;
           esac
+          # **حسابات جوجل على الجهاز** (قرار الأب ٢٤/١٢): قبل أي كلام عن تسجيل
+          # الدخول بجوجل، بنقيس: المحاكي `google_apis` مفيهوش حساب جوجل مسجّل
+          # افتراضيًا. الرقم ده هو اللي يحدد إذا كان الاختبار ممكن أصلًا.
+          GOOGLE_ACCTS=$(adb shell dumpsys account 2>/dev/null | grep -c 'type=com.google' || true)
+          echo "GOOGLE-ACCOUNTS count=${GOOGLE_ACCTS:-0}"
+          echo "GMS-PACKAGES $(adb shell pm list packages 2>/dev/null | grep -c 'com.google.android.gms' || true)"
           ( timeout 600 flutter test integration_test/notif_proof_test.dart -d emulator-5554 --reporter expanded > ../notif.log 2>&1 & ) || true
           # نسيب التست ينشر الإشعارات (بناء + تثبيت بياخد وقت).
           sleep 150
@@ -1632,6 +1638,15 @@ jobs:
             exit 1
           fi
           grep -q "NOTIF prayer" ../notif.log || { echo "::error::مفيش سطر NOTIF prayer في اللوج — الإشعار ما اتنشرش"; exit 1; }
+          # **الإشعار موجود في النظام نفسه** مش في لوج التطبيق بس (قرار الأب
+          # ٢٤/١٢): `dumpsys notification` بيقرا من خدمة الإشعارات، فلو التطبيق
+          # كتب السطر ومارماش الإشعار، الرقم ده هيطلع صفر والخطوة تفشل.
+          NOTIF_ACTIVE=$(adb shell dumpsys notification --noredact 2>/dev/null | grep -c 'pkg=com.tibyan.app' || true)
+          echo "NOTIF-ACTIVE pkg=com.tibyan.app records=$NOTIF_ACTIVE"
+          [ "${NOTIF_ACTIVE:-0}" -ge 1 ] || { echo "::error::NOTIF-ACTIVE صفر — الإشعار مش في خدمة الإشعارات، اللقطة مش دليل"; exit 1; }
+          SHADE_BYTES=$(stat -c%s ../notif_shade.png 2>/dev/null || echo 0)
+          echo "NOTIF-SHADE bytes=$SHADE_BYTES"
+          [ "$SHADE_BYTES" -gt 20000 ] || { echo "::error::NOTIF-SHADE لقطة الظل ناقصة ($SHADE_BYTES بايت)"; exit 1; }
           echo "NOTIF_OK"
 
       - name: الفحص الشامل — كل عنصر تفاعلي في كل تبويب
@@ -2733,6 +2748,17 @@ jobs:
           }
           # ١) بوابة الدخول (لقطة مرجعية، مفيش دوسة).
           shot_only 01-entry
+          # ٢أ) **تسجيل الدخول بجوجل — إثبات مش ادّعاء** (قرار الأب ٢٤/١٢):
+          # بنقيس حسابات جوجل على الجهاز الأول، وبعدها بندوس «تسجيل الدخول»
+          # (الزرار ٣٧..٥٠٣ × ٧٣٠..٧٨٢ مقيس من shot-01-entry) ونصوّر اللي بيظهر.
+          # لو الجهاز مفيهوش حساب جوجل، اللقطة هي الدليل — ومتقولش «شغال».
+          GOOGLE_ACCTS=$(adb shell dumpsys account 2>/dev/null | grep -c 'type=com.google' || true)
+          echo "GOOGLE-ACCOUNTS count=${GOOGLE_ACCTS:-0}"
+          tapxy 270 756 || true
+          sleep 10
+          shot shot-01b-signin.png || true
+          adb shell input keyevent 4 >/dev/null 2>&1 || true
+          sleep 3
           # ٢) «دخول كضيف» — إحداثيات من لقطة ٥٤٠×٩٦٠ الحقيقية (الزرار ٣٧..٥٠٣ × ٨٠٨..٨٨٤).
           tap_verify 02-after-guest 270 846
           # ٣) سهم الرجوع في المصحف → الرئيسية.
