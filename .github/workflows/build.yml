@@ -2845,22 +2845,39 @@ jobs:
           sleep 3
           shot_only 09-home-scrolled
           # --- **تسجيل الدخول بجوجل — إثبات مش ادّعاء** (قرار الأب ٢٤/١٢).
-          # **مكانه آخر التدفّق عن قصد** (رن ٥١٥٦٠٧٦٨٠١٢: لما كان في الأول،
-          # الدوسة فتحت شاشة الدخول فبقت دوسات ٠٤ و٠٥ بتقع على شاشة تانية ⇒
-          # «changed nothing» + لقطتين متكررين + ٦ أعطال). الفحص مايلمسش بوابة.
+          # **عيب اتصلح ٢٤/١٢ (رن ٥١٥٦٩٦٩٢١٨٤):** الفحص كان بيصوّر ومابيتحققش،
+          # والـjob طلع أخضر و`shot-01b-signin` و`shot-01c-google` الاتنين
+          # «نظام ألوان النصوص». سببين: (١) `monkey` لوحده بيرجّع التطبيق
+          # لآخر شاشة كان عليها مش لشاشة الدخول، (٢) مفيش شرط إن الدوسة
+          # غيّرت الشاشة. اتصلحوا الاتنين: **إقلاع نظيف** بـ`am force-stop`
+          # قبل `monkey`، و**بوابة تغيير بالبكسل** (`shot_change.py`) بين كل
+          # لقطتين — الدوسة اللي مابتغيّرش الشاشة = فشل باسمها.
           # المقيس من shot-01-entry وshot-01b-signin.png الحقيقيتين:
           #   «تسجيل الدخول» (٢٧٠,٧٥٦) ⇒ شاشة فيها «الدخول بحساب جوجل» (٢٧٠,٧١٣)
+          gate_change() {  # name before after
+            local name="$1" before="$2" after="$3"
+            if ! python3 "$GITHUB_WORKSPACE/tools/shot_change.py" "$before" "$after" --min 0.004; then
+              echo "::error::SHOT-NOCHANGE $name — الشاشة ماغيّرتش عن اللي قبلها: الدوسة راحت في المكان الغلط"
+              GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("nochange:$name")
+              return 1
+            fi
+            echo "SHOT-CHANGE-OK $name"
+          }
           GOOGLE_ACCTS=$(adb shell dumpsys account 2>/dev/null | grep -c 'type=com.google' || true)
           echo "GOOGLE-ACCOUNTS count=${GOOGLE_ACCTS:-0}"
+          timeout 60 adb shell am force-stop "$PKG" || echo "::warning::force-stop فشل — الإقلاع مش نظيف"
+          sleep 2
           timeout 60 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
-          sleep 10
-          adb exec-out screencap -p > "shot-01b-signin.png" || true
+          sleep 12
+          adb exec-out screencap -p > /tmp/pre-signin.png || true
           timeout 60 adb shell input tap 270 756 || true
           sleep 10
           adb exec-out screencap -p > "shot-01b-signin.png" || true
+          gate_change 01b-signin /tmp/pre-signin.png shot-01b-signin.png || true
           timeout 60 adb shell input tap 270 713 || true
           sleep 14
           adb exec-out screencap -p > "shot-01c-google.png" || true
+          gate_change 01c-google shot-01b-signin.png shot-01c-google.png || true
           echo "SIGNIN-FOCUS $(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus || true)"
           echo "SIGNIN-LOGCAT $(adb logcat -d 2>/dev/null | grep -iE 'sign_in|GoogleSignIn|ApiException|firebase_auth|DEVELOPER_ERROR|10:' | tail -5 | tr '\n' '|')"
           # أي لقطتين متطابقتين = دوسة راحت على مكان تاني.
@@ -2994,6 +3011,12 @@ jobs:
               sleep 5
               focus_ok
             }
+            # **بوابة التغيير** (قرار الأب ٢٤/١٢): «لقطة اتعملت» ≠ «الفحص حصل».
+            # كل لقطة بعد دوسة لازم تختلف بالبكسل عن اللي قبلها؛ لقطة الشاشة
+            # نفسها = الدوسة راحت في المكان الغلط ⇒ فشل باسمها. الاستثناء
+            # الوحيد هو اللقطات المسجّلة «مقصود إنها نفس الشاشة».
+            SHOT_SAME_OK="shot-02.png shot-qibla-2.png"
+            PREV_SHOT=""
             shot() {  # name
               local name="$1" sz
               if ! focus_ok; then
@@ -3005,6 +3028,15 @@ jobs:
               adb exec-out screencap -p > "$name" || { shot_fail "$name" "screencap فشل"; return 1; }
               sz=$(stat -c%s "$name" 2>/dev/null || echo 0)
               if [ "${sz:-0}" -lt 5000 ]; then shot_fail "$name" "الملف $sz بايت (ناقص)"; return 1; fi
+              if [ -n "${PREV_SHOT:-}" ] && [ -f "$PREV_SHOT" ] \
+                 && ! printf '%s\n' $SHOT_SAME_OK | grep -qx -- "$name"; then
+                if ! python3 "$GITHUB_WORKSPACE/tools/shot_change.py" "$PREV_SHOT" "$name" --min 0.004; then
+                  shot_fail "$name" "الشاشة ماغيّرتش عن $PREV_SHOT — الدوسة مش واصلة أو الشاشة غلط"
+                  PREV_SHOT="$name"
+                  return 1
+                fi
+              fi
+              PREV_SHOT="$name"
               GATE_SHOTS+=("$name"); GATE_FOCUS=$((GATE_FOCUS+1))
               echo "SHOT $name ok md5=$(md5of "$name") size=$sz"
               ls -l "$name" || true
@@ -3379,12 +3411,22 @@ jobs:
             tapxy 270 230 || true
             sleep 10
             shot shot-34-book.png || true
-            # «افتح» — (٨١,٤٥٧) مقروء من شاشة الكتاب الحقيقية (shot-25-navsheet.png
-            # من رن ٥١٤٧٢٥٩٨٣٧٤: زرار «افتح» على يسار أول جزء).
+            # «افتح» — بند ٤٣٨. الرن ٥١٥٦٩٦٩٢١٨٤ داس على (٨١,٤٥٧) — **نص**
+            # «افتح» — واللقطة اللي بعدها كانت **نفس** شاشة الكتاب، يعني
+            # الدوسة ماضربتش (والبوابة كانت بتقبلها لأنها بتقيس التفرد بس).
+            # فبندوس الأول على **مركز الصف** (٢٧٠,٤٥٧) لأن الصف كله زرار،
+            # ولو الشاشة ماغيّرتش بندوس على النص نفسه. **البوابة في `shot`
+            # هي اللي بتحكم**: لو الاتنين ماغيّروش الشاشة، الخطوة تفشل باسمها.
             # **لو الكتاب مش متنزّل على الإيميوليتور، الزرار هيبقى «تحميل»**
             # والدوسة هتبدأ تنزيل — واللقطة هي اللي هتقول، مش افتراض.
-            tapxy 81 457 || true
-            sleep 15
+            tapxy 270 457 || true
+            sleep 12
+            adb exec-out screencap -p > /tmp/lib-a.png || true
+            if ! python3 "$GITHUB_WORKSPACE/tools/shot_change.py" shot-34-book.png /tmp/lib-a.png --min 0.004 >/dev/null 2>&1; then
+              echo "LIBRARY-OPEN-RETRY مركز الصف ماغيّرش الشاشة — دوسة على نص «افتح» (٨١,٤٥٧)"
+              tapxy 81 457 || true
+              sleep 12
+            fi
             shot shot-35-reader-open.png || true
             # --- **سطر «ضبط التاريخ الهجري»** من التطبيق الحقيقي: قلع ← دخول
             # كضيف ← الرئيسية (كارت الصلاة) ← تمرير ← صورة الشبكة ← دوسة
