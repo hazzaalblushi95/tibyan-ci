@@ -2754,11 +2754,20 @@ jobs:
           # لو الجهاز مفيهوش حساب جوجل، اللقطة هي الدليل — ومتقولش «شغال».
           GOOGLE_ACCTS=$(adb shell dumpsys account 2>/dev/null | grep -c 'type=com.google' || true)
           echo "GOOGLE-ACCOUNTS count=${GOOGLE_ACCTS:-0}"
-          tapxy 270 756 || true
+          # **بـadb خام مش بـtapxy/shot** (رن ٥١٥٥٠٠١١٦٩٦: الدالتين دول
+          # معرّفين في الخطوة التانية مش هنا، فالخطوة طلعت `tapxy: command not
+          # found` و`shot: command not found` ومفيش لقطة اتاخدت أصلًا).
+          adb exec-out screencap -p > "shot-01b-signin.png" || true
+          timeout 60 adb shell input tap 270 756 || true
           sleep 10
-          shot shot-01b-signin.png || true
-          adb shell input keyevent 4 >/dev/null 2>&1 || true
-          sleep 3
+          adb exec-out screencap -p > "shot-01b-signin.png" || true
+          echo "SIGNIN-FOCUS $(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus || true)"
+          # **مش keyevent 4**: الرجوع طلّع التطبيق على اللانشر (nexuslauncher)
+          # فسبع دوسات بعده فشلت بـ«the foreground app is not com.tibyan.app».
+          # بنرجّع التطبيق صريح بـmonkey ونتأكد إنه في المقدمة.
+          timeout 60 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+          sleep 8
+          assert_focus || { echo "::warning::التطبيق مش في المقدمة بعد لقطة تسجيل الدخول — بندوس دخول كضيف على أي حال"; }
           # ٢) «دخول كضيف» — إحداثيات من لقطة ٥٤٠×٩٦٠ الحقيقية (الزرار ٣٧..٥٠٣ × ٨٠٨..٨٨٤).
           tap_verify 02-after-guest 270 846
           # ٣) سهم الرجوع في المصحف → الرئيسية.
