@@ -1910,6 +1910,9 @@ jobs:
 
           # لقطة لكل طور: بنستنى سطر READER_SHOT_READY <phase> ونصور ساعتها.
           for phase in open jump zoom zoom_direct missing unsupported; do
+            # **اقفل كاتب الطور اللي فات** — كل كاتب بيكتب ملف طوره بس، بس
+            # ستة كتابات شغالة مع بعض بتزحم `adb` من غير داعي.
+            if [ -n "${ACK_LOOP:-}" ]; then kill "$ACK_LOOP" 2>/dev/null || true; fi
             shot=0
             for i in $(seq 1 400); do
               if grep -q "READER_SHOT_READY $phase" ../live.logcat 2>/dev/null; then
@@ -1943,6 +1946,21 @@ jobs:
                 else
                   echo "::warning::READER-ACK-WRITE فشل للطور $phase :: ${READER_ACK_OUT:-<no output>}"
                 fi
+                # **سباق حقيقي اتكشف في رن 51472598374**: التست بيمسح الـack
+                # قبل ما يستنى (`if (ack.existsSync()) ack.deleteSync();`
+                # — `reader_test.dart:73`)، والـCI ممكن يكتبه **قبل** ما التست
+                # يوصل للسطر ده. النتيجة: الـCI كتب `READER-ACK-OK open`
+                # الساعة ٠٠:٥٠:٤٠، والتست مسحه وفضل مستني من ٠٠:٥٧:٢٢ ⇒
+                # `Service has disappeared` والأطوار الخمسة ماجتش.
+                # **الحل: الكاتب يفضل يكتب لحد ما التست يعدّي** (اسم الملف
+                # فيه الطور، فمش بيأثر على اللي بعده).
+                (
+                  for _ in $(seq 1 90); do
+                    adb shell "run-as com.tibyan.app sh -c 'echo ok > app_flutter/itest/ack_$phase'" >/dev/null 2>&1
+                    sleep 2
+                  done
+                ) &
+                ACK_LOOP=$!
                 adb shell pidof com.tibyan.app 2>/dev/null | tr -d '\r' >> ../pid-a.txt || true
                 shot=1
                 break
