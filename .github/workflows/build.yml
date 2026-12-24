@@ -1883,18 +1883,21 @@ jobs:
           # **flutter drive --keep-app-running** مش flutter test: الأخير بيعمل
           # uninstall للتطبيق في الآخر (رن 50817777690: READER_PKG path= فاضي
           # بعد التست)، فبيانات التطبيق بتتمسح ومفيش تشغيل تاني يقراها.
-          ( timeout 1500 flutter drive --driver=test_driver/integration_test.dart --target=integration_test/reader_test.dart -d emulator-5554 --dart-define=ITEST_HOOK=true --keep-app-running > ../reader.log 2>&1 ) &
-          # **التدفّق بعد اللقطات مش قبلها**: التست بيخلص في ~٤٠ ثانية والتدفّق
-          # بياخد ~٤ دقايق. لما التدفّق كان الأول، حلقة اللقطات كانت بتبدأ بعد ما
-          # التست يخلص، فكل الأسطر تكون موجودة في اللوج وتتصوّر لحظة واحدة
-          # (رن 51102374821: أربع لقطات في ٠٫٨ ثانية، و«missing» ماجاتش خالص).
-          # دلوقتي اللقطات بتبدأ والتست لسه شغّال.
           # **تدفّق الشاشات بالمفاتيح** (مش إحداثيات): رئيسية ← مصحف ← شيت
           # الفهرس. بيجرى على نسخة الاختبار، وفحص البكسلات على الـAPK الحقيقي
           # بيفضل زي ما هو.
           ( timeout 900 flutter drive --driver=test_driver/integration_test.dart --target=integration_test/smoke_flow_test.dart -d emulator-5554 --profile > ../flow.log 2>&1 ) || true
           echo "FLOW_BUILD $(grep -oE 'assemble(Debug|Profile|Release)' ../flow.log 2>/dev/null | head -1 || echo none)"
           grep -E 'FLOW_STEP|All tests passed|Some tests failed|\[E\]' ../flow.log | head -20 || true
+          ( timeout 1500 flutter drive --driver=test_driver/integration_test.dart --target=integration_test/reader_test.dart -d emulator-5554 --dart-define=ITEST_HOOK=true --keep-app-running > ../reader.log 2>&1 ) &
+          # **الترتيب شرط: التدفّق قبل إطلاق القارئ، وحلقة اللقطات فورًا بعد
+          # الإطلاق** (٢٤/١٢ ٠٧:٥٤). رن 51512891550: التدفّق كان **بين** إطلاق
+          # القارئ وحلقة اللقطات، فالحلقة بدأت بعد ما التست خلص (٧٢ ثانية) وكل
+          # الست سطور `READER_SHOT_READY` كانت في اللوج مرة واحدة ⇒ خمس لقطات
+          # بنفس 1090297 بايت في نفس الدقيقة. وكمان كان بيشغّل `flutter drive`
+          # مرتين على نفس الجهاز في نفس الوقت.
+          # التدفّق قبل الإطلاق كمان بيحفظ الترتيب اللي كان شغّال: التدفّق بيعيد
+          # تركيب نسخة تست، وبعده التست بيكتب آخر صفحة، فالرجوع بيلاقيها.
           # **حكم التدفّق يتسجّل، ومايحبسش القارئ** (قرار الأب). رن 51389338953
           # وقف هنا، فخمسة بنود القارئ ما اتقاسوش خالص — ولا `reader.log` اتولد.
           # حجب إثبات بسبب عيب في الـharness أسوأ من فشل: بيخبّي خمس نتايج بدل
@@ -1973,6 +1976,13 @@ jobs:
           # والفحوصات كانت بتقرا اللوج وهو لسه شغّال فماكانتش بتلاقي
           # READER_RESUME (رن 50702372505: page=none).
           wait || true
+          # **التدفّق بعد اللقطات فعلاً مش قبلها** (٢٤/١٢ ٠٧:٥٤). التعليق كان
+          # بيقول كده والكود بيعكس: التدفّق كان بيجرى **قبل** حلقة اللقطات،
+          # وحلقة اللقطات كانت بتبدأ بعد ما التست يخلص (٧٢ ثانية + التدفّق ٤
+          # دقايق)، فبتلاقي الست سطور `READER_SHOT_READY` كلهم مرة واحدة وتصوّر
+          # خمس مرات نفس الإطار (رن 51512891550: الخمس لقطات بنفس 1090297 بايت
+          # في نفس الدقيقة، و`reader_resume` لوحده مختلف). وكمان كانت بتشغّل
+          # `flutter drive` مرتين على نفس الجهاز في نفس الوقت.
           grep -E "READER_" ../reader.log | head -20 || true
           echo "CHECK reader.log bytes=$(stat -c%s ../reader.log 2>/dev/null || echo 0)"
           [ -s ../reader.log ] || { echo "::error::لوج القارئ فاضي — التست ما اشتغلش"; exit 1; }
