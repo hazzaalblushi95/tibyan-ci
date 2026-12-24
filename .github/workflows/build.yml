@@ -1932,6 +1932,12 @@ jobs:
                 # للطور اللي بعده. من غير السطر ده الطور بيتقفل فورًا وكل
                 # اللقطات بتصوّر نفس الإطار (رن 51420760777: خمسة بنفس
                 # 2b3a330c… و READER_HOLD start/end بفارق ٨ ميكروثانية).
+                # **تشخيص**: ملف `probe_<phase>` بيتكتب هنا والتست بيقراه بـ
+                # `readAsStringSync` ويطبع **نوع الاستثناء** — عشان نعرف سبب
+                # إن `existsSync()` بيرجّع false على ملف موجود. **مش بوّاب**:
+                # فشل الكتابة هنا مش بيفشّل الخطوة.
+                adb shell run-as com.tibyan.app mkdir -p app_flutter/itest >/dev/null 2>&1 || true
+                adb shell "run-as com.tibyan.app sh -c 'echo probe_$phase > app_flutter/itest/probe_$phase'" >/dev/null 2>&1 || true
                 # **مصافحة الملف اتشالت** (٢٤/١٢ ٠٥:٥٢). الدليل من رن 51495420047:
                 #   `READER_ACK_PATH open /data/user/0/com.tibyan.app/app_flutter/itest/ack_open`
                 #   `READER-ACK-LS  open -rw-rw-rw- u0_a195 ack_open`  ← الملف موجود بنفس المسار
