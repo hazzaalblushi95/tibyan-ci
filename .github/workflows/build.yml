@@ -2869,15 +2869,34 @@ jobs:
           sleep 2
           timeout 60 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
           sleep 12
+          # **الدوسة واللقطة مع إعادة محاولة واحدة** (رن ٥١٥٨١٨٠٣٩١٤):
+          # شاشة جوجل بتترسم متأخر — اللقطة اللي بعد ١٤ ثانية طلعت **الإطار
+          # القديم** فالبوابة قالت NOCHANGE، وبعد دقيقة نفس الملفين كانوا
+          # مختلفين ٩٩٫٨٪. الانتظار الثابت مش ضمان؛ المحاولة التانية بعد ١٠
+          # ثواني بتحسم: يا الشاشة اتغيّرت، يا الدوسة فعلًا في الفراغ.
+          tap_and_shot() {  # name before x y wait
+            local name="$1" before="$2" x="$3" y="$4" wait_s="$5"
+            timeout 60 adb shell input tap "$x" "$y" || true
+            sleep "$wait_s"
+            adb exec-out screencap -p > "$name" || true
+            if ! gate_change "$name" "$before" "$name"; then
+              echo "SHOT-RETRY $name — استنى ١٠ ثواني كمان (الرسم متأخر)"
+              sleep 10
+              adb exec-out screencap -p > "$name" || true
+              gate_change "$name" "$before" "$name" || true
+            fi
+          }
           adb exec-out screencap -p > /tmp/pre-signin.png || true
-          timeout 60 adb shell input tap 270 756 || true
+          tap_and_shot shot-01b-signin.png /tmp/pre-signin.png 270 756 12
+          tap_and_shot shot-01c-google.png shot-01b-signin.png 270 713 18
+          # **التطبيق يرجع للمقدمة**: الفحص بيسيب شاشة جوجل مفتوحة، وبوابة
+          # نهاية الخطوة بتشترط إن التطبيق في الفورجراوند — رن ٥١٥٨١٨٠٣٩١٤
+          # سجّل «the foreground app is not com.tibyan.app» بسبب كده.
+          timeout 60 adb shell am force-stop "$PKG" || true
+          sleep 2
+          timeout 60 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
           sleep 10
-          adb exec-out screencap -p > "shot-01b-signin.png" || true
-          gate_change 01b-signin /tmp/pre-signin.png shot-01b-signin.png || true
-          timeout 60 adb shell input tap 270 713 || true
-          sleep 14
-          adb exec-out screencap -p > "shot-01c-google.png" || true
-          gate_change 01c-google shot-01b-signin.png shot-01c-google.png || true
+          echo "SIGNIN-FOCUS-AFTER $(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus || true)"
           echo "SIGNIN-FOCUS $(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus || true)"
           echo "SIGNIN-LOGCAT $(adb logcat -d 2>/dev/null | grep -iE 'sign_in|GoogleSignIn|ApiException|firebase_auth|DEVELOPER_ERROR|10:' | tail -5 | tr '\n' '|')"
           # أي لقطتين متطابقتين = دوسة راحت على مكان تاني.
