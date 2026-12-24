@@ -1915,7 +1915,14 @@ jobs:
             if [ -n "${ACK_LOOP:-}" ]; then kill "$ACK_LOOP" 2>/dev/null || true; fi
             shot=0
             for i in $(seq 1 400); do
-              if grep -q "READER_SHOT_READY $phase" ../live.logcat 2>/dev/null; then
+              # **القراءة من الجهاز مش من الملف**: `adb logcat > live.logcat`
+              # بيتعبّى في بفر ٤ كيلو، فالـCI بيشوف السطور **متأخرة** — في رن
+              # 51505113258 شاف الست أطوار مرة واحدة بعد ما التست خلص، فخمس
+              # لقطات طلعوا بنفس الـmd5 (`facaf935`) وهو بيقول «اللقطة اتقبضت
+              # في وقت واحد» وهو صح. `adb logcat -d -t 200` بيقرا بفر الجهاز
+              # نفسه، مفيش تأخير.
+              if adb shell logcat -d -s flutter:I -t 200 2>/dev/null | grep -q "READER_SHOT_READY $phase" \
+                 || grep -q "READER_SHOT_READY $phase" ../live.logcat 2>/dev/null; then
                 adb shell cmd statusbar collapse || true
                 FOCUS=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus || true)
                 echo "READER_FOCUS $phase $FOCUS"
@@ -1969,9 +1976,13 @@ jobs:
           grep -E "READER_" ../reader.log | head -20 || true
           echo "CHECK reader.log bytes=$(stat -c%s ../reader.log 2>/dev/null || echo 0)"
           [ -s ../reader.log ] || { echo "::error::لوج القارئ فاضي — التست ما اشتغلش"; exit 1; }
-          if grep -qE "\[E\]|Failed to load|Error: " ../reader.log; then
+          # **سطور التشخيص مستثناة**: `READER_PROBE` بيطبع `PathNotFoundException …
+          # (OS Error: No such file or directory)` — والكلمة `Error:` جوّاها
+          # كانت بتخلّي الفحص يقول «التست ماشتغلش» في رن 51505113258 وهو شغال
+          # تمام. الفحص بيدوّر على فشل حقيقي، مش على كلمة في سطر تشخيص.
+          if grep -vE "READER_PROBE" ../reader.log | grep -qE "\[E\]|Failed to load|Error: "; then
             echo "::error::تست القارئ ماشتغلش (خطأ كومبايل/تحميل)"
-            grep -E "\[E\]|Error: " ../reader.log | head -10
+            grep -vE "READER_PROBE" ../reader.log | grep -E "\[E\]|Error: " | head -10
             exit 1
           fi
           # **بلّغ كل حاجة، مش أول واحدة** (قرار الأب): بوابة بتقف على أول فشل
