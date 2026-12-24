@@ -1943,6 +1943,10 @@ jobs:
                 READER_ACK_OUT=$(adb shell "run-as com.tibyan.app sh -c 'echo ok > app_flutter/itest/ack_$phase'" 2>&1)
                 if [ $? -eq 0 ]; then
                   echo "READER-ACK-OK $phase"
+                  # **المسار الحقيقي مطبوع** — رن 51486001005: الـCI قال «كتبت»
+                  # والتست فضل مستني ٤٠٠ ثانية. لازم نشوف الملف بعيننا في نفس
+                  # الرن بدل ما نفترض إن المسارين متطابقين.
+                  echo "READER-ACK-LS $phase $(adb shell run-as com.tibyan.app ls -l app_flutter/itest 2>&1 | tr '\r' ' ' | tr '\n' '|')"
                 else
                   echo "::warning::READER-ACK-WRITE فشل للطور $phase :: ${READER_ACK_OUT:-<no output>}"
                 fi
