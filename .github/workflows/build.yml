@@ -2889,6 +2889,14 @@ jobs:
           adb exec-out screencap -p > /tmp/pre-signin.png || true
           tap_and_shot shot-01b-signin.png /tmp/pre-signin.png 270 756 12
           tap_and_shot shot-01c-google.png shot-01b-signin.png 270 713 18
+          # **أسماء حسابات جوجل على المحاكي** (قرار الأب ٢٤/١٢: كمّل الدخول لآخره).
+          # الرن اللي فات قال `GOOGLE-ACCOUNTS count=4` — الرقم مش أسماء. بنطبع
+          # الأسماء عشان نعرف لو فيه حساب جاهز يتختار من غير كلمة سر.
+          echo "SIGNIN-ACCOUNTS $(adb shell dumpsys account 2>/dev/null | grep -oE 'Account \{name=[^,]*' | head -8 | tr '\n' ' ')"
+          # لقطة تانية بعد ١٠ ثواني: لو جوجل عرضت **اختيار حساب** بدل نموذج
+          # البريد، هتبان هنا (الرن ٥١٥٨١٨٠٣٩١٤ صوّر نموذج إدخال بيانات).
+          sleep 10
+          adb exec-out screencap -p > "shot-01d-google-after.png" || true
           # **التطبيق يرجع للمقدمة**: الفحص بيسيب شاشة جوجل مفتوحة، وبوابة
           # نهاية الخطوة بتشترط إن التطبيق في الفورجراوند — رن ٥١٥٨١٨٠٣٩١٤
           # سجّل «the foreground app is not com.tibyan.app» بسبب كده.
