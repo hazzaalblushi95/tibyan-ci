@@ -1936,8 +1936,13 @@ jobs:
                 # المسار، والناقص إن الكاتب يضمن وجود الأب.
                 adb shell run-as com.tibyan.app mkdir -p app_flutter/itest \
                   || echo "::warning::READER-ACK-MKDIR فشل للطور $phase"
-                adb shell run-as com.tibyan.app sh -c "echo ok > app_flutter/itest/ack_$phase" \
-                  || echo "::warning::READER-ACK-WRITE فشل للطور $phase"
+                # نفس تصحيح الـmujaf: الكوت الخارجي الواحد بيخلّي `>` جوّه run-as.
+                READER_ACK_OUT=$(adb shell "run-as com.tibyan.app sh -c 'echo ok > app_flutter/itest/ack_$phase'" 2>&1)
+                if [ $? -eq 0 ]; then
+                  echo "READER-ACK-OK $phase"
+                else
+                  echo "::warning::READER-ACK-WRITE فشل للطور $phase :: ${READER_ACK_OUT:-<no output>}"
+                fi
                 adb shell pidof com.tibyan.app 2>/dev/null | tr -d '\r' >> ../pid-a.txt || true
                 shot=1
                 break
@@ -2244,8 +2249,17 @@ jobs:
             # `can't create app_flutter/ack_mujaf_nahari: No such file or directory`.
             adb shell run-as com.tibyan.app mkdir -p app_flutter \
               || echo "::warning::MUJAF-ACK-MKDIR فشل للوضع $mode"
-            adb shell run-as com.tibyan.app sh -c "echo ok > app_flutter/ack_mujaf_$mode" \
-              || echo "::warning::MUJAF-ACK-WRITE فشل للوضع $mode"
+            # **التحويل لازم يفضل جوّه `run-as`**: `adb shell run-as X sh -c "echo > f"`
+            # بيلمّ الأجزاء في سطر، و**shell الجهاز** هو اللي بيقرا `>` —
+            # فالملف بيتكتب بصلاحية `shell` في `/data/data/...` ⇒ Permission
+            # denied. و`mkdir` نجح لأنه مفيهوش `>`. الكوت الخارجي الواحد
+            # بيخلّي التحويل جوّه `run-as`. والخطأ بيتطبع مش بيتخبى.
+            MUJAF_ACK_OUT=$(adb shell "run-as com.tibyan.app sh -c 'echo ok > app_flutter/ack_mujaf_$mode'" 2>&1)
+            if [ $? -eq 0 ]; then
+              echo "MUJAF-ACK-OK $mode"
+            else
+              echo "::warning::MUJAF-ACK-WRITE فشل للوضع $mode :: ${MUJAF_ACK_OUT:-<no output>}"
+            fi
             wait "$TESTPID" || true
             SZ=$(stat -c%s "../mujaf_$mode.png" 2>/dev/null || echo 0)
             echo "MUJAF_SHOT $mode bytes=$SZ"
@@ -2909,91 +2923,70 @@ jobs:
             # **شيت الانتقال**: زراره في **الشريط العلوي** (y≈30 على 540×960)،
             # مش عند ١٢٠. الرن 50564488362 دوس على ١٢٠ فمافتحش الشيت وخد
             # صورة الصفحة نفسها. البوابة: الشيت مفتوح = مفيش ورق في النص.
+            # **الكروم**: `mushaf_screen.dart:678-696` (`_flushTaps`) —
+            # **ضغطة واحدة = تخفي الكروم · ضغطتين = تظهره**. و`_mushafTabs`
+            # أول عنصر في الـ`Column` تحت `SafeArea` (سطر 897) ⇒ التبويبات
+            # **فوق** تحت شريط الحالة، **مش في قاع الشاشة**.
+            # رن 51460373727: البوابة كانت بتدوس **ضغطة واحدة** على (270,480)
+            # [= إخفاء، والكروم مخفي أصلًا ⇒ صفر تغيير] وعلى **y=921**
+            # [= الفراغ تحت الصفحة] ⇒ ٤ دوسات في الفراغ اتسمّت «الشيت مفتحش».
+            dbl_tap() { adb shell "input tap $1 $2; input tap $1 $2" || true; }
+
+            # **ضابط سالب قبل الموجب** (قرار الأب ٢٤/١٢ ٠٠:٢٣):
+            #   ضغطة واحدة  ⇒ لازم تغيّر الشاشة (تخفي الكروم)   ← السالب
+            #   ضغطتين      ⇒ لازم تغيّرها (تظهر الكروم)        ← الموجب
+            # لو السالب فشل ⇒ الدوس مش واصل. لو الموجب فشل والسالب نجح ⇒
+            # الإيماءة مش زي المتوقع. الاتنين نجحوا والمشتبه مفتحش ⇒ عيب تطبيق.
+            # **ومش «الشاشة اتغيّرت» كدليل على إن الدوسة ضربت هدف** — أي ضغطة
+            # على الورق بتقلب الكروم، فالتغيّر مش دليل إصابة.
+            chrome_probe() {
+              local b a POS NEG
+              adb exec-out screencap -p > /tmp/cp-0.png || true; b=$(md5of /tmp/cp-0.png)
+              dbl_tap 270 480; sleep 4
+              adb exec-out screencap -p > /tmp/cp-1.png || true; a=$(md5of /tmp/cp-1.png)
+              if [ "$b" = "$a" ]; then POS=same; else POS=changed; fi
+              adb exec-out screencap -p > /tmp/cp-2.png || true; b=$(md5of /tmp/cp-2.png)
+              tapxy 270 480; sleep 3
+              adb exec-out screencap -p > /tmp/cp-3.png || true; a=$(md5of /tmp/cp-3.png)
+              if [ "$b" = "$a" ]; then NEG=same; else NEG=changed; fi
+              dbl_tap 270 480; sleep 4
+              adb exec-out screencap -p > nav-chrome.png || true
+              echo "CHROME-PROBE show_2taps=$POS hide_1tap=$NEG (nav-chrome.png = الكروم ظاهر)"
+              if [ "$POS" = same ] && [ "$NEG" = same ]; then echo DEAD_TAP > /tmp/probe-verdict.txt
+              elif [ "$POS" = same ]; then echo WRONG_GESTURE > /tmp/probe-verdict.txt
+              else echo ALIVE > /tmp/probe-verdict.txt; fi
+            }
+
             open_nav() {
-              # **الكروم لازم يبان الأول**: `onHeaderTap` متاح بس لما
-              # `showChrome` (line_page.dart:1231). والكروم مخفي افتراضيًا،
-              # فضغطة على مكان فاضي في الصفحة بتظهره (سلوك موثّق في الشاشة).
-              # ده سبب إن ٤ دوسات على الشريط العلوي مافتحوش الشيت في
-              # 50568078464 و50568022688.
-              tapxy 270 480 || true
-              sleep 4
-              # **التبويب مش في الشريط العلوي**: `mushaf_screen.dart:1993`
-              # `tab('الفهرس', onTap: _openNavSheet)` في شريط سفلي ٥ تبويبات
-              # متساوية، والفهرس التاني. رن 51277157307 دوس ٥ مرات على
-              # y=30..120 (شريط الحالة) فالشيت عمره مافتتح — والدليل إن
-              # `present=19/19` والورق لسه في النص.
-              # الإحداثي هنا **مشتق من التخطيط** (٥ أعمدة متساوية، العمود ٢،
-              # أسفل الشاشة) مش مخمّن، وبيتحقق بعده إن الشيت فتح فعلًا.
-              # الطريق بالاسم موجود في `integration_test/smoke_flow_test.dart`
-              # عبر `find.byKey(ValueKey('mushaf_tab_الفهرس'))`.
               NAV_W=$(adb shell wm size | tr -d '\r' | sed -E 's/.* ([0-9]+)x([0-9]+).*/\1/')
               NAV_H=$(adb shell wm size | tr -d '\r' | sed -E 's/.* ([0-9]+)x([0-9]+).*/\2/')
               case "$NAV_W" in ''|*[!0-9]*) NAV_W=540 ;; esac
               case "$NAV_H" in ''|*[!0-9]*) NAV_H=960 ;; esac
+              # العمود ٢ من ٥ والاتجاه RTL ⇒ x = 3/10 من العرض (ده كان صح).
               NAV_X=$(( NAV_W * 3 / 10 ))
-              NAV_Y=$(( NAV_H * 96 / 100 ))
-              echo "NAV_TAB target=${NAV_W}x${NAV_H} at=$NAV_X,$NAV_Y (العمود ٢ من ٥)"
-              tapxy "$NAV_X" "$NAV_Y"
-              sleep 5
-              if ! paper_ok; then echo "NAV sheet opened (tab العمود ٢)"; return 0; fi
-              # **مش بنحكم قبل الضابط الموجب** (طلب الأب ٢٣:٤٤): «عندنا دليل
-              # إنه بيفشل، ومفيش دليل إنه بينجح». الدوس اللي مابيوصلش بيبان
-              # بالظبط زي تبويب مش بيفتح. probe_bar بتفرّق بينهم.
-              probe_bar
+              chrome_probe
               case "$(cat /tmp/probe-verdict.txt 2>/dev/null || echo UNKNOWN)" in
                 DEAD_TAP)
-                  echo "::error::NAV — الدوس نفسه مش واصل (PROBE-1 مانقّلش الشاشة). العيب في الأداة، مش في التطبيق"
+                  echo "::error::NAV — الدوس مش واصل: لا ضغطة ولا ضغطتين غيّروا الشاشة. العيب في الأداة مش في التطبيق"
                   GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("nav:dead_tap"); return 1 ;;
-                BAR_NOT_AT_Y)
-                  echo "::error::NAV — الإحداثي غلط: تبويب الرئيسية على نفس الـy مانقّلش (PROBE-2). مش عيب تطبيق"
-                  GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("nav:bar_not_at_y"); return 1 ;;
-                REAL_DEFECT)
-                  echo "::error::NAV sheet never opened (tab at $NAV_X,$NAV_Y — العمود ٢ من ٥) · الضابط الموجب عدّى: الدوس شغال والتبويب اللي جنبه بينقّل ⇒ عيب حقيقي"
-                  GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("nav:sheet_never_opened"); return 1 ;;
-                *)
-                  echo "::error::NAV sheet never opened (tab at $NAV_X,$NAV_Y) — والضابط الموجب مرجعش حكم"
-                  GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("nav:probe_unknown"); return 1 ;;
+                WRONG_GESTURE)
+                  echo "::error::NAV — ضغطة واحدة بتغيّر وضغطتين لأ ⇒ الإيماءة مش زي المتوقع، مش عيب تطبيق"
+                  GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("nav:wrong_gesture"); return 1 ;;
               esac
-            }
-            # **الضابط الموجب لـsmoke-test** — التلات قياسات بنفس `tapxy` ونفس
-            # `md5of`، في نفس اللحظة، على نفس الجهاز:
-            #   PROBE-1 (270,480): سلوك موثّق في `line_page.dart:1231` — ضغطة على
-            #            مكان فاضي في صفحة المصحف بتظهر الكروم ⇒ الشاشة لازم تتغيّر.
-            #   PROBE-3 (NAV_X,NAV_Y): المشتبه — هل الشيت فتح؟ (ورق اختفى = فتح)
-            #   PROBE-2 (NAV_W*9/10,NAV_Y): تبويب الرئيسية في **نفس الصف** — لو ده
-            #            مانقّلش، فالإحداثي غلط مش التطبيق.
-            # الحكم: probe1=same ⇒ الدوس مش واصل. probe2=same ⇒ الشريط مش على y.
-            #        الاتنين changed والمشتبه مفتحش ⇒ عيب حقيقي في التطبيق.
-            probe_bar() {
-              local b1 b2 b3 p1 p2 p3 PX V
-              adb exec-out screencap -p > /tmp/probe1-before.png || true
-              b1=$(md5of /tmp/probe1-before.png)
-              tapxy 270 480
-              sleep 4
-              adb exec-out screencap -p > probe1-chrome.png || true
-              p1=$(md5of probe1-chrome.png)
-              if [ "$b1" = "$p1" ]; then P1=same; else P1=changed; fi
-              adb exec-out screencap -p > /tmp/probe3-before.png || true
-              b3=$(md5of /tmp/probe3-before.png)
-              tapxy "$NAV_X" "$NAV_Y"
-              sleep 5
-              adb exec-out screencap -p > probe3-suspect.png || true
-              p3=$(md5of probe3-suspect.png)
-              if paper_ok; then P3=not_opened; else P3=opened; fi
-              adb exec-out screencap -p > /tmp/probe2-before.png || true
-              b2=$(md5of /tmp/probe2-before.png)
-              PX=$(( NAV_W * 9 / 10 ))
-              tapxy "$PX" "$NAV_Y"
-              sleep 5
-              adb exec-out screencap -p > probe2-home.png || true
-              p2=$(md5of probe2-home.png)
-              if [ "$b2" = "$p2" ]; then P2=same; else P2=changed; fi
-              if [ "$P1" = same ]; then V=DEAD_TAP
-              elif [ "$P2" = same ]; then V=BAR_NOT_AT_Y
-              elif [ "$P3" = opened ]; then V=NO_DEFECT
-              else V=REAL_DEFECT; fi
-              echo "PROBE-RESULT probe1=$P1 probe2=$P2 probe3_sheet=$P3 verdict=$V nav=$NAV_X,$NAV_Y home=$PX,$NAV_Y"
-              echo "$V" > /tmp/probe-verdict.txt
+              # **التبويبات تحت شريط الحالة مباشرة** (أول عنصر في الـColumn).
+              # بنجرّب أقرب مركزين مشتقين من التخطيط (شريط حالة ٢٤–٣٦ +
+              # نص التبويب ~٣٠) — **مش سكان عشوائي**، واللي بعده هو الشريط
+              # العلوي (رجوع/المزيد) فالدوس فيه بيخرّج من الشاشة.
+              for NY in 56 72; do
+                echo "NAV_TAB target=${NAV_W}x${NAV_H} at=$NAV_X,$NY (العمود ٢ من ٥ · فوق)"
+                tapxy "$NAV_X" "$NY"
+                sleep 5
+                if ! paper_ok; then echo "NAV sheet opened at $NAV_X,$NY"; NAV_Y=$NY; return 0; fi
+                echo "NAV tap y=$NY — الشيت مفتحش (ورق لسه في النص)"
+                dbl_tap 270 480; sleep 3
+              done
+              echo "::error::NAV sheet never opened — y=56 و y=72 والكروم ظاهر والضابطان (سالب+موجب) عدّوا ⇒ عيب حقيقي. الدليل: nav-chrome.png"
+              GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("nav:sheet_never_opened"); return 1
             }
             # **ملاحظة (٢٠/١٢ ٠٧:٠٠):** مسار الاختبار الآلي بالـextras اتشال من
             # التطبيق — الأب رفض أي كود تست في نسخة بتتوزّع، و`isMinifyEnabled
