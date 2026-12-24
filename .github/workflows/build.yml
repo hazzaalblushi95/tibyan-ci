@@ -799,6 +799,12 @@ jobs:
             qiraat_n=$(grep -c 'assets/flutter_assets/assets/data/qiraat/' "$L" || true)
             qiraat_b=$(awk '/assets\/flutter_assets\/assets\/data\/qiraat\//{s+=$1} END{print s+0}' "$L")
             echo "QIRAAT-APK $(basename "$APK") files=$qiraat_n bytes=$qiraat_b"
+            # **صور أسماء السور جوّه الـAPK** (سؤال الأب ٢٤/١٢ ٣:٢١م: بتتشحن ولا لأ؟).
+            # الشجرة فيها ١١٤ webp + ١١٤ svg، و`pubspec.yaml:505` معلن المجلد.
+            # العدّ من جوه الـAPK مش من الشجرة — الرقم هو الحكم.
+            sn_n=$(grep -c 'assets/flutter_assets/assets/surah_names/' "$L" || true)
+            sn_b=$(awk '/assets\/flutter_assets\/assets\/surah_names\//{s+=$1} END{print s+0}' "$L")
+            echo "SURAH-NAMES-IN-APK $(basename "$APK") files=${sn_n:-0} bytes=${sn_b:-0}"
             # **هوك الاختبار لازم يكون مش موجود في الـrelease**: الفلاج
             # ITEST_HOOK مايتنقلش في بناء الـrelease فالكود بيتشال من الـAOT.
             # الفحص على الـAPK نفسه مش على الشجرة.
