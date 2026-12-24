@@ -3351,8 +3351,14 @@ jobs:
             done
             if [ "$WIRD_SETTLED" != "yes" ]; then
               echo "WIRD NOT-EVIDENCE — الشاشة مكانتش ساكنة قبل الدوسة (changed=$WIRD_CHANGED) — النتيجة دي ماتتحسبش"
+            elif [ "$WIRD_CHANGED" = "yes" ] && [ "$wtap" = "1" ]; then
+              # **دوسة واحدة على شاشة ساكنة = نجاح، مش «متذبذب»** (رن 51486001005:
+              # الطباعة قالت FLAKY-PASS على نجاح من أول دوسة ⇒ عدّاد بيرمي
+              # نتيجة صحيحة، وده بيكدب في اتجاهين). المتذبذب هو اللي محتاج
+              # دوسة تانية، وساعتها بس النتيجة ماتتحسبش دليل.
+              echo "WIRD PASS — الشاشة اتغيّرت من أول دوسة وهي كانت ساكنة (md5 ${BEFORE:0:8}->${AFTER:0:8})"
             elif [ "$WIRD_CHANGED" = "yes" ]; then
-              echo "WIRD FLAKY-PASS (not evidence) md5 ${BEFORE:0:8}->${AFTER:0:8}"
+              echo "WIRD FLAKY-PASS (not evidence) — محتاج دوسة #$wtap مش واحدة md5 ${BEFORE:0:8}->${AFTER:0:8}"
             else
               echo "::error::WIRD FLAKY — الشاشة ماتغيّرتش بعد دوسة $WIRD_XY ×٢ والشاشة كانت ساكنة قبلها — عطل متذبذب مش ثابت"
               GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("wird:flaky")
