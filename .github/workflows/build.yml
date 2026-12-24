@@ -2941,11 +2941,14 @@ jobs:
               # ٢٠ من ٥٠ = ٤٠٪: المصحف الحقيقي طلّع ٤٣–٤٦/٥٠، والكتاب ٠/٥٠.
               [ "$ok" -ge 20 ]
             }
-            shot_paper() {  # name — لقطة مصحف: بوابة تركيز + ورق
+            shot_paper() {  # name [cause] — لقطة مصحف: بوابة تركيز + ورق
+              # `cause` (اختياري) بيسمّي **السبب** بدل ما اللقطة نفسها تبقى العيب:
+              # أربع لقطات أغلفة كتب = سبب واحد (`nav:jump_failed`)، مش ٤ عيوب.
               shot "$1" || return 1
               if ! paper_ok; then
-                echo "::error::SHOT $1 — مفيش بكسلات ورق في منتصف الشاشة (مش صفحة مصحف)"
-                GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("paper:$1"); return 1
+                local nm="${2:-paper:$1}"
+                echo "::error::SHOT $1 — مفيش بكسلات ورق في منتصف الشاشة (مش صفحة مصحف) · السبب=$nm"
+                GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("$nm"); return 1
               fi
             }
             # إعادة تشغيل + انتظار الفوكس. الرن اللي فات أعاد التشغيل وفشل
@@ -3003,6 +3006,11 @@ jobs:
               else echo ALIVE > /tmp/probe-verdict.txt; fi
             }
 
+            # **`nav_sheet_ok` اتشال** (٢٤/١٢ ٠٣:٥٢): قِسته على ٧ لقطات حقيقية
+            # وقال `yes` على **المصحف لوحده** (delta=18) و**المكتبة** (14)
+            # و**أغلفة الكتب** (51) ⇒ مقياس مش قادر يفرّق بين الفرضيتين اللي
+            # اتعمل عشانهم، فهو مش ضابط. الإثبات الحقيقي بقى **سطر من التطبيق**
+            # (`NAV_SHEET_OPENED`) مش تخمين بكسل.
             open_nav() {
               NAV_W=$(adb shell wm size | tr -d '\r' | sed -E 's/.* ([0-9]+)x([0-9]+).*/\1/')
               NAV_H=$(adb shell wm size | tr -d '\r' | sed -E 's/.* ([0-9]+)x([0-9]+).*/\2/')
@@ -3032,7 +3040,14 @@ jobs:
                 echo "NAV_TAB target=${NAV_W}x${NAV_H} at=$NAV_X,$NY (العمود ٢ من ٥ · فوق)"
                 tapxy "$NAV_X" "$NY"
                 sleep 5
-                if ! paper_ok; then echo "NAV sheet opened at $NAV_X,$NY"; NAV_Y=$NY; return 0; fi
+                if ! paper_ok; then
+                  # **مش «الشيت فتح»** — ده اللي ضحك علينا في رن 51472598374:
+                  # الشاشة بقت المكتبة والمقياس قال «فتح». اللي بنعرفه هنا إن
+                  # الشاشة اتغيّرت وبس؛ الإثبات إنها **شيت** من `nav_sheet_ok`،
+                  # والإثبات إنها بترجع لصفحة مصحف من `shot_paper` اللي بعدها.
+                  echo "NAV-SCREEN-CHANGED at $NAV_X,$NY (الشاشة مش صفحة مصحف — مش دليل إنها شيت)"
+                  NAV_Y=$NY; return 0
+                fi
                 echo "NAV tap y=$NY — الشيت مفتحش (ورق لسه في النص)"
                 dbl_tap 270 480; sleep 3
               done
@@ -3127,7 +3142,7 @@ jobs:
             sleep 10
             open_mushaf || true
             sleep 14
-            open_nav || true
+            open_nav || echo "NAV-SKIP: الشيت مفتحش — الخطوات اللي بعده اتسجّلت فاشلة بسببها"
             sleep 8
             shot shot-25-navsheet.png || true  # شيت سفلي: مش ورق مصحف
             tapxy 340 487
@@ -3138,12 +3153,12 @@ jobs:
             sleep 1
             tapxy 80 487
             sleep 10
-            shot_paper shot-23-page2.png || true
+            shot_paper shot-23-page2.png nav:jump_failed || true
             tap_text "تشغيل" "استمع" "سماع" "play" || true
             sleep 16
-            shot_paper shot-27-highlight-page2.png || true
+            shot_paper shot-27-highlight-page2.png nav:jump_failed || true
             # --- صفحة ٣ من شيت الانتقال
-            open_nav || true
+            open_nav || echo "NAV-SKIP: الشيت مفتحش — الخطوات اللي بعده اتسجّلت فاشلة بسببها"
             sleep 8
             tapxy 340 487
             sleep 1
@@ -3187,7 +3202,7 @@ jobs:
             sleep 3
             shot_paper shot-31-page7.png || true
             # --- صفحة ٦٠٤ (آخر صفحة): شريحة «آية …» فوق
-            open_nav || true
+            open_nav || echo "NAV-SKIP: الشيت مفتحش — الخطوات اللي بعده اتسجّلت فاشلة بسببها"
             sleep 8
             tapxy 340 487
             sleep 1
@@ -3197,7 +3212,7 @@ jobs:
             sleep 1
             tapxy 80 487
             sleep 10
-            shot_paper shot-30-page604.png || true
+            shot_paper shot-30-page604.png nav:jump_failed || true
             # --- صفحة ٤٢: قلع عادي ← المصحف ← شيت الانتقال (بالتحقق).
             # **مفيش مسار مختصر**: لو الشيت مفتحش، الستيب بتفشل بدل ما تصوّر
             # ص١ وتسميها ٤٢.
@@ -3206,7 +3221,7 @@ jobs:
             tapxy 270 846 || true
             sleep 6
             open_mushaf || true
-            open_nav || true
+            open_nav || echo "NAV-SKIP: الشيت مفتحش — الخطوات اللي بعده اتسجّلت فاشلة بسببها"
             sleep 3
             tapxy 340 487 || true
             sleep 1
@@ -3216,7 +3231,7 @@ jobs:
             sleep 1
             tapxy 80 487 || true
             sleep 10
-            shot_paper shot-32-page42.png || true
+            shot_paper shot-32-page42.png nav:jump_failed || true
             # --- المزيد + عن التطبيق
             relaunch || true
             tapxy 270 846
