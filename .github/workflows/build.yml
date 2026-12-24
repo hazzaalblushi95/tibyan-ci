@@ -2338,6 +2338,76 @@ jobs:
           done
           ( cd .. && python3 "$GITHUB_WORKSPACE/tools/mujaf_state_gate.py" mujaf_state.log )
 
+      # **ثيمات القارئ (بند #١٦)** — بيج وسبيا بلقطتين من شاشة القارئ نفسها.
+      # الخلط اللي وقعت فيه: «مظهر التطبيق» (نهاري/ليلي/عنابي) اتقاس بالبكسل
+      # واتحسب دليل على «ثيمات القارئ» (أبيض/بيج/سبيا/ليلي) — وهما محورين
+      # مختلفين، فالبند اتقفل غلط واتفتح تاني. القياس هنا من الشجرة
+      # (`Scaffold.backgroundColor` بتاع ReaderScreen مقابل `paletteOf(t).bg`)
+      # + لقطة من الـhost لكل ثيم، والدوسة على شريحة الشيت نفسها.
+      - name: "٢١ج — ثيمات القارئ: بيج وسبيا (لقطة + لون من الشجرة)"
+        timeout-minutes: 25
+        if: always()
+        working-directory: src
+        run: |
+          echo "STEP-START reader-theme"
+          set -o pipefail
+          trap 'echo "::error::READER-THEME-FAIL at line $LINENO (rc=$?)"' ERR
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          export PATH="$ANDROID_SDK_ROOT/platform-tools:$PATH"
+          command -v adb >/dev/null 2>&1 || { echo "::error::ADB-MISSING مش موجود على PATH ($PATH) — القياس ده مش هيتقاس"; exit 1; }
+          assert_app() {
+            adb shell cmd statusbar collapse >/dev/null 2>&1 || true
+            for _i in 1 2 3 4 5 6 7 8 9 10; do
+              FOCUS=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus | tr -d '\r' || true)
+              case "$FOCUS" in
+                *com.tibyan.app*) echo "FOCUS-APP $FOCUS"; return 0 ;;
+              esac
+              sleep 1
+            done
+            echo "::error::FOCUS-NOT-APP ${FOCUS:-none} — الشاشة اللي قدامنا مش التطبيق، وأي لقطة هنا مش دليل"
+            return 1
+          }
+          adb shell pm grant com.tibyan.app android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
+          : > ../reader_theme.log
+          ( timeout 900 flutter test integration_test/reader_theme_test.dart -d emulator-5554 \
+              --dart-define=READER_SHOT=true --reporter expanded \
+              > ../reader_theme.log 2>&1 ) &
+          TESTPID=$!
+          RFAIL=0
+          for theme in beige sepia; do
+            READY=0
+            for i in $(seq 1 240); do
+              if grep -q "READER_THEME_BG theme=$theme " ../reader_theme.log 2>/dev/null; then READY=1; break; fi
+              sleep 1
+            done
+            if [ "$READY" != 1 ]; then
+              echo "::error::READER-THEME الثيم $theme — ماطبعش READER_THEME_BG (الشيت مافتحش أو الدوسة ماضربتش)"
+              tail -40 ../reader_theme.log || true
+              RFAIL=1; break
+            fi
+            grep -E "READER_THEME_LABEL|READER_THEME_BG|READER_THEME_LABELS" ../reader_theme.log | tail -6 || true
+            assert_app || { echo "::error::READER-THEME-FOCUS $theme — التطبيق مش في المقدمة، القياس باطل"; RFAIL=1; break; }
+            adb exec-out screencap -p > "../reader_$theme.png" || true
+            adb shell run-as com.tibyan.app mkdir -p app_flutter \
+              || echo "::warning::READER-ACK-MKDIR فشل لـ $theme"
+            ACK_OUT=$(adb shell "run-as com.tibyan.app sh -c 'echo ok > app_flutter/ack_reader_$theme'" 2>&1)
+            if [ $? -eq 0 ]; then
+              echo "READER-ACK-OK $theme"
+            else
+              echo "::warning::READER-ACK-WRITE فشل لـ $theme :: ${ACK_OUT:-<no output>}"
+            fi
+            SZ=$(stat -c%s "../reader_$theme.png" 2>/dev/null || echo 0)
+            echo "READER_SHOT $theme bytes=$SZ run=$GITHUB_RUN_ID"
+            [ "$SZ" -gt 20000 ] || { echo "::error::READER-SHOT لقطة $theme ناقصة (bytes=$SZ)"; RFAIL=1; }
+          done
+          wait "$TESTPID" || true
+          adb shell am force-stop com.tibyan.app >/dev/null 2>&1 || true
+          grep -E "READER_THEME_LABELS|READER_THEME_OK|READER_ACK_GOT|READER_ACK_TIMEOUT" ../reader_theme.log | tail -8 || true
+          grep -q "READER_THEME_LABELS count=4" ../reader_theme.log \
+            || { echo "::error::READER-THEME-LABELS الأربعة مش معروضين (مفيش count=4)"; RFAIL=1; }
+          [ "$RFAIL" -eq 0 ] || { echo "::error::READER-THEME فشل — التفاصيل فوق بالسطر"; exit 1; }
+          echo "READER-THEME OK beige+sepia shot, four labels shown"
+
       # **بوابة بصمة التوقيع** (قرار الأب ١١:٣٧): تسجيل جوجل مش شغّال لأن بصمة
       # التوقيع مش مسجّلة في Firebase. الفحص ده بيقيس السبب نفسه: SHA-1/SHA-256
       # **من شهادة الـAPK النهائي** (مش من الـkeystore) مقابل اللي مسجّل في
@@ -2439,7 +2509,8 @@ jobs:
           for f in ../reader_open.png ../reader_jump.png ../reader_zoom.png \
                    ../reader_missing.png ../reader_unsupported.png ../reader_resume.png \
                    ../appearance_mode_0.png ../appearance_mode_1.png ../appearance_mode_2.png \
-                   ../mujaf_nahari.png ../mujaf_layli.png ../mujaf_anabi.png; do
+                   ../mujaf_nahari.png ../mujaf_layli.png ../mujaf_anabi.png \
+                   ../reader_beige.png ../reader_sepia.png; do
             if [ ! -f "$f" ]; then echo "SHOT-MISSING $f"; BAD=$((BAD+1)); continue; fi
             SZ=$(stat -c%s "$f"); N=$((N+1))
             MAGIC=$(head -c 8 "$f" | od -An -tx1 | tr -d ' \n')
@@ -2478,6 +2549,7 @@ jobs:
             --group appearance=appearance_mode_0.png,appearance_mode_1.png,appearance_mode_2.png \
             --group reader=reader_open.png,reader_jump.png,reader_zoom.png,reader_missing.png,reader_unsupported.png \
             --group mujaf=mujaf_nahari.png,mujaf_layli.png,mujaf_anabi.png \
+            --group readertheme=reader_beige.png,reader_sepia.png \
             || { echo "::error::SHOT-DISTINCT فشل — لقطات مكررة: الصور مش بتقول حاجة"; exit 1; }
 
       - name: Upload the gate log
@@ -2520,6 +2592,9 @@ jobs:
             appearance_mode_*.png
             mujaf_state.log
             mujaf_*.png
+            reader_theme.log
+            reader_beige.png
+            reader_sepia.png
           if-no-files-found: error
           retention-days: 14
 
