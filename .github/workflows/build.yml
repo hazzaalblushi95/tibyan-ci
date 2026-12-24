@@ -1932,39 +1932,15 @@ jobs:
                 # للطور اللي بعده. من غير السطر ده الطور بيتقفل فورًا وكل
                 # اللقطات بتصوّر نفس الإطار (رن 51420760777: خمسة بنفس
                 # 2b3a330c… و READER_HOLD start/end بفارق ٨ ميكروثانية).
-                # **المجلد لازم يتعمل الأول**: رن 51444865634 طلع
-                # `/system/bin/sh: can't create app_flutter/ack_mujaf_nahari:
-                # No such file or directory` — الدليل مش موجود فالمصافحة
-                # فشلت والتست فضل مستني، واللقطات ماجتش. الطرفين متفقين على
-                # المسار، والناقص إن الكاتب يضمن وجود الأب.
-                adb shell run-as com.tibyan.app mkdir -p app_flutter/itest \
-                  || echo "::warning::READER-ACK-MKDIR فشل للطور $phase"
-                # نفس تصحيح الـmujaf: الكوت الخارجي الواحد بيخلّي `>` جوّه run-as.
-                READER_ACK_OUT=$(adb shell "run-as com.tibyan.app sh -c 'echo ok > app_flutter/itest/ack_$phase'" 2>&1)
-                if [ $? -eq 0 ]; then
-                  echo "READER-ACK-OK $phase"
-                  # **المسار الحقيقي مطبوع** — رن 51486001005: الـCI قال «كتبت»
-                  # والتست فضل مستني ٤٠٠ ثانية. لازم نشوف الملف بعيننا في نفس
-                  # الرن بدل ما نفترض إن المسارين متطابقين.
-                  echo "READER-ACK-LS $phase $(adb shell run-as com.tibyan.app ls -l app_flutter/itest 2>&1 | tr '\r' ' ' | tr '\n' '|')"
-                else
-                  echo "::warning::READER-ACK-WRITE فشل للطور $phase :: ${READER_ACK_OUT:-<no output>}"
-                fi
-                # **سباق حقيقي اتكشف في رن 51472598374**: التست بيمسح الـack
-                # قبل ما يستنى (`if (ack.existsSync()) ack.deleteSync();`
-                # — `reader_test.dart:73`)، والـCI ممكن يكتبه **قبل** ما التست
-                # يوصل للسطر ده. النتيجة: الـCI كتب `READER-ACK-OK open`
-                # الساعة ٠٠:٥٠:٤٠، والتست مسحه وفضل مستني من ٠٠:٥٧:٢٢ ⇒
-                # `Service has disappeared` والأطوار الخمسة ماجتش.
-                # **الحل: الكاتب يفضل يكتب لحد ما التست يعدّي** (اسم الملف
-                # فيه الطور، فمش بيأثر على اللي بعده).
-                (
-                  for _ in $(seq 1 90); do
-                    adb shell "run-as com.tibyan.app sh -c 'echo ok > app_flutter/itest/ack_$phase'" >/dev/null 2>&1
-                    sleep 2
-                  done
-                ) &
-                ACK_LOOP=$!
+                # **مصافحة الملف اتشالت** (٢٤/١٢ ٠٥:٥٢). الدليل من رن 51495420047:
+                #   `READER_ACK_PATH open /data/user/0/com.tibyan.app/app_flutter/itest/ack_open`
+                #   `READER-ACK-LS  open -rw-rw-rw- u0_a195 ack_open`  ← الملف موجود بنفس المسار
+                #   `READER_ACK_TICK open 5s..55s exists=false`        ← والتطبيق مش شايفه
+                # نفس المسار ونفس المالك والملف موجود، و`existsSync()` بيرجّع false.
+                # السبب لسه غير مفسّر — **والحل مش تشخيص أعمق، الحل إلغاء الاعتماد
+                # على الملف**: التست بقى بيسيب الطور معروض **١٢ ثانية حقيقية**
+                # (`tester.runAsync` + `Future.delayed`)، والـCI بيشوف
+                # `READER_SHOT_READY <phase>` ويصوّر خلالها (اللقطة ~٠٫٤ث).
                 adb shell pidof com.tibyan.app 2>/dev/null | tr -d '\r' >> ../pid-a.txt || true
                 shot=1
                 break
