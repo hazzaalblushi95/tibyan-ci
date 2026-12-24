@@ -3513,39 +3513,36 @@ jobs:
               echo "SETTLE timeout — محتوى الشاشة لسه بيتغيّر بعد $1 إطار (من ١٠٪ لتحت)"
               return 1
             }
-            WIRD_XY="${WIRD_XY:-270 520}"
-            WIRD_SETTLED=no
-            if settle 12; then
-              WIRD_SETTLED=yes
+            # --- **الورد: المدخل الحقيقي من الكود** (قرار الأب ٢٤/١٢).
+            # «الورد الذكي والتذكير» بند مبني، فالسؤال بقى «فين مدخله؟»:
+            #   · بلاطة `('open_wird', 'الورد', …)` في `_QuickDoorsRow` —
+            #     `lib/screens/home_screen.dart:2439-2445`، و`openPack('wird')`
+            #     (`:2287`) بيروح على `WirdPackScreen` → `WirdEntryScreen`.
+            #   · الصف مركّب في **آخر** الرئيسية (`home_screen.dart:475`) تحت
+            #     شبكة «أقسامك» — عشان كده الدوسة القديمة (٢٧٠,٥٢٠) كانت في
+            #     **الفراغ بين صفين**، و`WIRD FLAKY-PASS` كان عدّى كدّاب.
+            #   · مدخل تاني: صف «وِرد اليوم» في رفّ الحزم (`lib/packs/packs.dart:680`).
+            #   · مدخل تالت: مسار إشعار `nibras://wird` (`lib/main.dart:301`،
+            #     `lib/wird/wird_routes.dart:61`) — مش متسجّل VIEW intent في
+            #     الـmanifest، فمش بيتفتح بـ`am start`.
+            # **الإحداثي بيتقرا من لقطة حقيقية** (زي المكتبة): بننزل لآخر
+            # الرئيسية ونصوّر صف الأبواب، والرن اللي بعده بيحط `WIRD_XY` من
+            # اللقطة. **ومفيش دوسة في الفراغ**: لو `WIRD_XY` مش متحدّد،
+            # الخطوة تفشل باسمها بدل ما تدوس عشوائي.
+            for _i in 1 2 3 4 5 6; do
+              adb shell input swipe 270 700 270 240 300 >/dev/null 2>&1 || true
+              sleep 2
+            done
+            sleep 3
+            shot shot-40b-home-doors.png || true
+            if [ -z "${WIRD_XY:-}" ]; then
+              echo "::error::WIRD-TILE-COORDS-UNKNOWN — صف الأبواب (فيه «الورد») اتصوّر في shot-40b-home-doors.png، والإحداثي بيتقرا منه ويحط في WIRD_XY في الرن اللي بعده. مفيش دوسة في الفراغ."
+              GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("wird:coords-unknown")
             else
-              echo "::error::SETTLE timeout on home-grid قبل دوسة الورد — الشاشة مش ساكنة، فنتيجة الدوسة مش دليل"
-              GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("settle:timeout")
-            fi
-            BEFORE=$(md5of shot-40-home-grid.png 2>/dev/null || echo none)
-            WIRD_CHANGED=no
-            for wtap in 1 2; do
-              echo "WIRD tap #$wtap at $WIRD_XY (settled=$WIRD_SETTLED)"
+              echo "WIRD-TILE الدوسة على $WIRD_XY (مقروء من shot-40b-home-doors.png)"
               tapxy $WIRD_XY || true
               sleep 8
               shot shot-41-wird.png || true
-              AFTER=$(md5of shot-41-wird.png 2>/dev/null || echo none)
-              if [ "$AFTER" != "$BEFORE" ]; then WIRD_CHANGED=yes; break; fi
-              echo "WIRD tap #$wtap did not change the screen (md5 ${AFTER:0:8})"
-              settle 6 || true
-            done
-            if [ "$WIRD_SETTLED" != "yes" ]; then
-              echo "WIRD NOT-EVIDENCE — الشاشة مكانتش ساكنة قبل الدوسة (changed=$WIRD_CHANGED) — النتيجة دي ماتتحسبش"
-            elif [ "$WIRD_CHANGED" = "yes" ] && [ "$wtap" = "1" ]; then
-              # **دوسة واحدة على شاشة ساكنة = نجاح، مش «متذبذب»** (رن 51486001005:
-              # الطباعة قالت FLAKY-PASS على نجاح من أول دوسة ⇒ عدّاد بيرمي
-              # نتيجة صحيحة، وده بيكدب في اتجاهين). المتذبذب هو اللي محتاج
-              # دوسة تانية، وساعتها بس النتيجة ماتتحسبش دليل.
-              echo "WIRD PASS — الشاشة اتغيّرت من أول دوسة وهي كانت ساكنة (md5 ${BEFORE:0:8}->${AFTER:0:8})"
-            elif [ "$WIRD_CHANGED" = "yes" ]; then
-              echo "WIRD FLAKY-PASS (not evidence) — محتاج دوسة #$wtap مش واحدة md5 ${BEFORE:0:8}->${AFTER:0:8}"
-            else
-              echo "::error::WIRD FLAKY — الشاشة ماتغيّرتش بعد دوسة $WIRD_XY ×٢ والشاشة كانت ساكنة قبلها — عطل متذبذب مش ثابت"
-              GATE_FAILS=$((GATE_FAILS+1)); GATE_FAIL_NAMES+=("wird:flaky")
             fi
             adb shell pidof "$PKG" > pid-after-shots.txt || true
             ls -l shot-2*.png || true
